@@ -28,6 +28,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Aura"
+rootProject.name = "LYVORA"
 
 include(":app")

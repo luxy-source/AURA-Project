@@ -52,6 +52,12 @@
             </intent-filter>
         </service>
 
+        <!-- Isolated BotGuard / PO Token WebView service; not exported outside this app. -->
+        <service
+            android:name=".data.remote.potoken.PoTokenService"
+            android:exported="false"
+            android:process=":potoken" />
+
     </application>
 
 </manifest>

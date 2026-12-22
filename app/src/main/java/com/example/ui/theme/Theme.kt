@@ -19,24 +19,24 @@ data class AuraGlassTokens(
     val glassIntensity: Float = 1.0f,
 ) {
     val surfaceFill: Color
-        get() = Color.White.copy(alpha = (0.075f * glassIntensity).coerceIn(0.03f, 0.16f))
+        get() = Color(0xFF16161A).copy(alpha = (0.82f * glassIntensity).coerceIn(0.62f, 0.94f))
     val surfaceFillElevated: Color
-        get() = Color.White.copy(alpha = (0.115f * glassIntensity).coerceIn(0.05f, 0.22f))
+        get() = Color(0xFF1E1E24).copy(alpha = (0.88f * glassIntensity).coerceIn(0.68f, 0.96f))
     val surfaceFillSubtle: Color
-        get() = Color.White.copy(alpha = (0.045f * glassIntensity).coerceIn(0.02f, 0.10f))
+        get() = Color(0xFF121216).copy(alpha = (0.72f * glassIntensity).coerceIn(0.50f, 0.88f))
     val borderHighlight: Color
-        get() = Color.White.copy(alpha = (0.20f * glassIntensity).coerceIn(0.08f, 0.34f))
+        get() = Color.White.copy(alpha = (0.11f * glassIntensity).coerceIn(0.05f, 0.18f))
     val borderSubtle: Color
-        get() = Color.White.copy(alpha = (0.07f * glassIntensity).coerceIn(0.03f, 0.14f))
+        get() = Color.White.copy(alpha = (0.055f * glassIntensity).coerceIn(0.03f, 0.10f))
 }
 
 val LocalAuraGlassTokens = staticCompositionLocalOf { AuraGlassTokens() }
 
 val AuraShapes = Shapes(
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(28.dp),
-    extraLarge = RoundedCornerShape(36.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 object AuraTheme {
@@ -61,7 +61,7 @@ fun AuraTheme(
 
     val colorScheme = darkColorScheme(
         primary = palette.primary,
-        onPrimary = VoidBlack,
+        onPrimary = if (themePreset == ThemePreset.AURORA_GLOW) VoidBlack else Color.White,
         primaryContainer = palette.glowPrimary,
         onPrimaryContainer = TextPrimary,
         secondary = palette.secondary,
@@ -77,14 +77,14 @@ fun AuraTheme(
         surfaceVariant = ElevatedCharcoal,
         onSurfaceVariant = TextSecondary,
         surfaceContainerLowest = VoidBlack,
-        surfaceContainerLow = DeepCharcoal,
-        surfaceContainer = ElevatedCharcoal,
-        surfaceContainerHigh = SlateCharcoal,
-        surfaceContainerHighest = Color(0xFF252A3A),
-        outline = Color.White.copy(alpha = 0.14f),
-        outlineVariant = Color.White.copy(alpha = 0.08f),
-        error = Color(0xFFFF6B81),
-        onError = VoidBlack,
+        surfaceContainerLow = DeepObsidian,
+        surfaceContainer = DeepCharcoal,
+        surfaceContainerHigh = ElevatedCharcoal,
+        surfaceContainerHighest = SlateCharcoal,
+        outline = Color.White.copy(alpha = 0.12f),
+        outlineVariant = Color.White.copy(alpha = 0.06f),
+        error = Color(0xFFFF453A),
+        onError = Color.White,
     )
 
     val glassTokens = AuraGlassTokens(

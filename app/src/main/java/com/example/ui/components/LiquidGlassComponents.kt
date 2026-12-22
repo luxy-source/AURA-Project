@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.data.model.Track
 import com.example.ui.theme.AuraTheme
+import com.example.ui.theme.DeepObsidian
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
@@ -77,36 +79,36 @@ fun formatBytes(bytes: Long): String {
 }
 
 /**
- * Multi-layered atmospheric ambient background reacting smoothly to active track colors
- * and the selected Liquid Glass theme preset. Uses hardware RenderEffect blur on Android 12+.
+ * Restrained LYVORA atmospheric backdrop — deep OLED black with ultra-soft, low-saturation
+ * diffused artwork tint. Uses hardware RenderEffect blur on Android 12+.
  */
 @Composable
 fun AmbientGlowBackground(
     accentPrimary: Color = AuraTheme.glass.palette.glowPrimary,
     accentSecondary: Color = AuraTheme.glass.palette.glowSecondary,
-    intensity: Float = 0.52f,
-    animated: Boolean = true,
+    intensity: Float = 0.28f,
+    animated: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val primaryColor by animateColorAsState(
         targetValue = accentPrimary,
-        animationSpec = tween(durationMillis = 900),
+        animationSpec = tween(durationMillis = 1000),
         label = "ambientPrimary",
     )
     val secondaryColor by animateColorAsState(
         targetValue = accentSecondary,
-        animationSpec = tween(durationMillis = 900),
+        animationSpec = tween(durationMillis = 1000),
         label = "ambientSecondary",
     )
 
     val drift = if (animated) {
-        val transition = rememberInfiniteTransition(label = "glowDrift")
+        val transition = rememberInfiniteTransition(label = "ambientDrift")
         transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(14_000, easing = FastOutSlowInEasing),
+                animation = tween(18_000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "driftFactor",
@@ -115,13 +117,15 @@ fun AmbientGlowBackground(
         0.5f
     }
 
+    val clamped = intensity.coerceIn(0f, 0.55f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(VoidBlack),
     ) {
         val blurModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(90.dp)
+            Modifier.blur(110.dp)
         } else {
             Modifier
         }
@@ -137,55 +141,42 @@ fun AmbientGlowBackground(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        primaryColor.copy(alpha = intensity * 0.85f),
-                        primaryColor.copy(alpha = intensity * 0.2f),
+                        primaryColor.copy(alpha = clamped * 0.68f),
+                        primaryColor.copy(alpha = clamped * 0.14f),
                         Color.Transparent,
                     ),
-                    center = Offset(w * (0.2f + drift * 0.18f), h * (0.14f + drift * 0.08f)),
-                    radius = w * 0.92f,
+                    center = Offset(w * (0.28f + drift * 0.14f), h * (0.16f + drift * 0.05f)),
+                    radius = w * 0.95f,
                 ),
-                radius = w * 0.92f,
-                center = Offset(w * (0.2f + drift * 0.18f), h * (0.14f + drift * 0.08f)),
+                radius = w * 0.95f,
+                center = Offset(w * (0.28f + drift * 0.14f), h * (0.16f + drift * 0.05f)),
             )
 
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        secondaryColor.copy(alpha = intensity * 0.72f),
-                        secondaryColor.copy(alpha = intensity * 0.15f),
+                        secondaryColor.copy(alpha = clamped * 0.45f),
+                        secondaryColor.copy(alpha = clamped * 0.08f),
                         Color.Transparent,
                     ),
-                    center = Offset(w * (0.85f - drift * 0.2f), h * (0.38f + drift * 0.12f)),
+                    center = Offset(w * (0.82f - drift * 0.16f), h * (0.42f + drift * 0.08f)),
                     radius = w * 0.85f,
                 ),
                 radius = w * 0.85f,
-                center = Offset(w * (0.85f - drift * 0.2f), h * (0.38f + drift * 0.12f)),
-            )
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primaryColor.copy(alpha = intensity * 0.35f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(w * 0.45f, h * 0.92f),
-                    radius = w * 0.78f,
-                ),
-                radius = w * 0.78f,
-                center = Offset(w * 0.45f, h * 0.92f),
+                center = Offset(w * (0.82f - drift * 0.16f), h * (0.42f + drift * 0.08f)),
             )
         }
 
-        // Subtle dark glass vignette for crisp contrast
+        // Deep charcoal vignette preserving crisp readability and luxury restraint
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Transparent,
-                            VoidBlack.copy(alpha = 0.28f),
-                            VoidBlack.copy(alpha = 0.72f),
+                            DeepObsidian.copy(alpha = 0.18f),
+                            VoidBlack.copy(alpha = 0.56f),
+                            VoidBlack.copy(alpha = 0.92f),
                         ),
                     ),
                 ),
@@ -196,12 +187,12 @@ fun AmbientGlowBackground(
 }
 
 /**
- * Core translucent Liquid Glass container with specular highlight border gradient.
+ * Refined matte-frosted dark charcoal container with subtle hairline border.
  */
 @Composable
 fun LiquidGlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(18.dp),
     elevated: Boolean = false,
     onClick: (() -> Unit)? = null,
     tintColor: Color? = null,
@@ -209,11 +200,9 @@ fun LiquidGlassCard(
 ) {
     val glass = AuraTheme.glass
     val fill = tintColor ?: if (elevated) glass.surfaceFillElevated else glass.surfaceFill
-    val borderBrush = Brush.linearGradient(
+    val borderBrush = Brush.verticalGradient(
         colors = listOf(
             glass.borderHighlight,
-            glass.borderSubtle,
-            Color.White.copy(alpha = 0.04f),
             glass.borderSubtle,
         ),
     )
@@ -227,16 +216,9 @@ fun LiquidGlassCard(
     Box(
         modifier = modifier
             .clip(shape)
-            .background(
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        fill.copy(alpha = (fill.alpha * 1.25f).coerceAtMost(0.32f)),
-                        fill,
-                    ),
-                ),
-            )
+            .background(fill)
             .border(
-                border = BorderStroke(0.9.dp, borderBrush),
+                border = BorderStroke(0.6.dp, borderBrush),
                 shape = shape,
             )
             .then(interactiveMod),
@@ -253,20 +235,17 @@ fun LiquidGlassPill(
     onClick: (() -> Unit)? = null,
 ) {
     val glass = AuraTheme.glass
-    val bgBrush = if (selected) {
-        Brush.horizontalGradient(
-            listOf(
-                glass.palette.primary.copy(alpha = 0.36f),
-                glass.palette.secondary.copy(alpha = 0.28f),
-            ),
-        )
+    val bgColor = if (selected) {
+        TextPrimary
     } else {
-        Brush.horizontalGradient(listOf(glass.surfaceFill, glass.surfaceFillSubtle))
+        glass.surfaceFillElevated
     }
-    val borderColor = if (selected) glass.palette.primary.copy(alpha = 0.65f) else glass.borderHighlight.copy(alpha = 0.55f)
+    val contentColor = if (selected) VoidBlack else TextSecondary
+    val borderColor = if (selected) Color.Transparent else glass.borderHighlight
 
     val clickMod = if (onClick != null) {
         Modifier
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
             .clickable(onClick = onClick)
     } else {
@@ -276,9 +255,9 @@ fun LiquidGlassPill(
     Row(
         modifier = modifier
             .then(clickMod)
-            .background(bgBrush)
-            .border(0.8.dp, borderColor, CircleShape)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .background(bgColor, CircleShape)
+            .border(0.6.dp, borderColor, CircleShape)
+            .padding(horizontal = 15.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -286,7 +265,7 @@ fun LiquidGlassPill(
             Icon(
                 imageVector = leadingIcon,
                 contentDescription = null,
-                tint = if (selected) TextPrimary else TextSecondary,
+                tint = contentColor,
                 modifier = Modifier.size(15.dp),
             )
             Spacer(Modifier.width(6.dp))
@@ -294,14 +273,14 @@ fun LiquidGlassPill(
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
-            color = if (selected) TextPrimary else TextSecondary,
+            color = contentColor,
             maxLines = 1,
         )
     }
 }
 
 /**
- * Ensures 48dp minimum touch target around circular glass icons.
+ * Ensures 48dp minimum touch target around understated circular icon controls.
  */
 @Composable
 fun GlassIconButton(
@@ -312,7 +291,7 @@ fun GlassIconButton(
     tint: Color = TextPrimary,
     containerColor: Color = Color.White.copy(alpha = 0.08f),
     iconSize: Dp = 20.dp,
-    visualSize: Dp = 40.dp,
+    visualSize: Dp = 38.dp,
 ) {
     IconButton(
         onClick = onClick,
@@ -323,7 +302,7 @@ fun GlassIconButton(
                 .size(visualSize)
                 .clip(CircleShape)
                 .background(containerColor)
-                .border(0.7.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                .border(0.6.dp, Color.White.copy(alpha = 0.10f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -341,7 +320,7 @@ fun TrackArtwork(
     track: Track?,
     modifier: Modifier = Modifier,
     @DrawableRes fallbackRes: Int = R.drawable.img_cover_midnight_1797876702280,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = RoundedCornerShape(12.dp),
     contentDescription: String? = null,
 ) {
     val context = LocalContext.current
@@ -373,7 +352,7 @@ fun TrackArtwork(
 @Composable
 fun AnimatedWaveformBars(
     isPlaying: Boolean,
-    color: Color = AuraTheme.glass.palette.tertiary,
+    color: Color = AuraTheme.glass.palette.primary,
     modifier: Modifier = Modifier,
 ) {
     val transition = rememberInfiniteTransition(label = "waveform")
@@ -386,27 +365,27 @@ fun AnimatedWaveformBars(
     val bar2 by transition.animateFloat(
         initialValue = 0.85f,
         targetValue = 0.30f,
-        animationSpec = infiniteRepeatable(tween(510), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(520), RepeatMode.Reverse),
         label = "b2",
     )
     val bar3 by transition.animateFloat(
         initialValue = 0.35f,
         targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(370), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(360), RepeatMode.Reverse),
         label = "b3",
     )
-    val heights = if (isPlaying) listOf(bar1, bar2, bar3) else listOf(0.32f, 0.55f, 0.32f)
+    val heights = if (isPlaying) listOf(bar1, bar2, bar3) else listOf(0.30f, 0.52f, 0.30f)
 
     Row(
-        modifier = modifier.height(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        modifier = modifier.height(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
         heights.forEach { fraction ->
             Box(
                 modifier = Modifier
-                    .width(3.dp)
-                    .height((14f * fraction).dp)
+                    .width(2.5.dp)
+                    .height((13f * fraction).dp)
                     .clip(CircleShape)
                     .background(color),
             )
@@ -431,24 +410,17 @@ fun GlassEmptyState(
     ) {
         Box(
             modifier = Modifier
-                .size(68.dp)
+                .size(64.dp)
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            AuraTheme.glass.palette.primary.copy(alpha = 0.25f),
-                            AuraTheme.glass.palette.secondary.copy(alpha = 0.14f),
-                        ),
-                    ),
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                .background(Color.White.copy(alpha = 0.06f))
+                .border(0.6.dp, Color.White.copy(alpha = 0.12f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = AuraTheme.glass.palette.tertiary,
-                modifier = Modifier.size(30.dp),
+                tint = TextSecondary,
+                modifier = Modifier.size(28.dp),
             )
         }
         Spacer(Modifier.height(18.dp))
@@ -466,18 +438,18 @@ fun GlassEmptyState(
             textAlign = TextAlign.Center,
         )
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
             Surface(
                 onClick = onAction,
                 shape = CircleShape,
-                color = AuraTheme.glass.palette.primary.copy(alpha = 0.28f),
-                border = BorderStroke(1.dp, AuraTheme.glass.palette.primary.copy(alpha = 0.6f)),
+                color = TextPrimary,
+                modifier = Modifier.minimumInteractiveComponentSize(),
             ) {
                 Text(
                     text = actionLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextPrimary,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    color = VoidBlack,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
                 )
             }
         }

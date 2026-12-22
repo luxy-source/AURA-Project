@@ -28,7 +28,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -50,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,6 +61,7 @@ import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
 import com.example.ui.theme.AuraTheme
+import com.example.ui.theme.ElevatedCharcoal
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -91,7 +92,7 @@ fun SearchScreen(
     onAddToPlaylist: (Track) -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
-    val palette = AuraTheme.glass.palette
+    val accent = AuraTheme.glass.palette.primary
     val cleanQuery = query.trim()
 
     val suggestions = remember {
@@ -112,10 +113,10 @@ fun SearchScreen(
 
     LazyColumn(
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = 14.dp,
             bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
@@ -124,53 +125,50 @@ fun SearchScreen(
         item {
             Column(modifier = Modifier.padding(horizontal = 20.dp)) {
                 Text("Search", style = MaterialTheme.typography.displayMedium, color = TextPrimary)
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Live YouTube Music catalog via InnerTubeX",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.tertiary,
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
 
-                // Glass Search Bar
+                // Sleek Charcoal Search Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.06f)),
-                            ),
-                        )
-                        .border(
-                            0.9.dp,
-                            Brush.linearGradient(
-                                listOf(Color.White.copy(alpha = 0.28f), palette.secondary.copy(alpha = 0.22f)),
-                            ),
-                            RoundedCornerShape(22.dp),
-                        )
-                        .padding(start = 16.dp, end = 6.dp),
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(ElevatedCharcoal)
+                        .border(0.6.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
+                        .padding(start = 14.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.tertiary, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(12.dp))
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
-                            Text("Search songs, artists, albums…", style = MaterialTheme.typography.bodyLarge, color = TextTertiary)
+                            Text(
+                                "Artists, Songs, Lyrics, and More",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         BasicTextField(
                             value = query,
                             onValueChange = onQueryChange,
                             singleLine = true,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
-                            cursorBrush = SolidColor(palette.tertiary),
+                            cursorBrush = SolidColor(accent),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = {
                                 onSubmitQuery(query)
                                 focusManager.clearFocus()
                             }),
-                            modifier = Modifier.fillMaxWidth().testTag("search_input"),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("search_input"),
                         )
                     }
                     if (query.isNotEmpty()) {
@@ -182,7 +180,7 @@ fun SearchScreen(
             }
         }
 
-        // Filter Pills (Songs, Albums, Artists, Playlists)
+        // Category Filter Pills
         item {
             Row(
                 modifier = Modifier
@@ -203,14 +201,10 @@ fun SearchScreen(
         }
 
         if (cleanQuery.isEmpty()) {
-            // Suggestions
+            // Quick Suggestions
             item {
                 Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Rounded.TrendingUp, contentDescription = null, tint = palette.tertiary, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Try Searching", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                    }
+                    Text("Suggested", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -236,11 +230,15 @@ fun SearchScreen(
                 items(searchHistory, key = { "hist_$it" }) { item ->
                     LiquidGlassCard(
                         onClick = { onSubmitQuery(item) },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.History, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
@@ -254,15 +252,15 @@ fun SearchScreen(
                 }
             }
 
-            // Browse Vibe Chips
+            // Restrained Editorial Mood Cards
             item {
-                SectionHeader(title = "Explore Moods")
-                Spacer(Modifier.height(10.dp))
+                SectionHeader(title = "Browse Categories")
+                Spacer(Modifier.height(12.dp))
                 val vibes = listOf(
-                    "Focus Instrumental" to Pair(Color(0xFF5B21B6), Color(0xFF1D4ED8)),
-                    "Late Night Chill" to Pair(Color(0xFF0E7490), Color(0xFF4F46E5)),
-                    "Indie Electronic" to Pair(Color(0xFF9D174D), Color(0xFF6D28D9)),
-                    "Deep Ambient" to Pair(Color(0xFF0F766E), Color(0xFF2563EB)),
+                    "Focus Instrumental" to Pair(Color(0xFF23252E), Color(0xFF14151A)),
+                    "Late Night Chill" to Pair(Color(0xFF2A191F), Color(0xFF141115)),
+                    "Indie Electronic" to Pair(Color(0xFF1B2430), Color(0xFF11151B)),
+                    "Deep Ambient" to Pair(Color(0xFF1C2624), Color(0xFF101514)),
                 )
                 Column(
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -273,19 +271,26 @@ fun SearchScreen(
                             row.forEach { (label, colors) ->
                                 Surface(
                                     onClick = { onSubmitQuery(label) },
-                                    shape = RoundedCornerShape(20.dp),
+                                    shape = RoundedCornerShape(16.dp),
                                     color = Color.Transparent,
-                                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
-                                    modifier = Modifier.weight(1f).height(76.dp),
+                                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.10f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(82.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .background(Brush.linearGradient(listOf(colors.first.copy(alpha = 0.65f), colors.second.copy(alpha = 0.45f))))
+                                            .background(Brush.linearGradient(listOf(colors.first, colors.second)))
                                             .padding(14.dp),
                                         contentAlignment = Alignment.BottomStart,
                                     ) {
-                                        Text(label, style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 2)
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = TextPrimary,
+                                            maxLines = 2,
+                                        )
                                     }
                                 }
                             }
@@ -294,11 +299,11 @@ fun SearchScreen(
                 }
             }
         } else {
-            // Remote YouTube Music Search Results
+            // Remote Results
             when (remoteSearchState) {
                 UiResource.Idle -> Unit
                 UiResource.Loading -> item {
-                    RemoteLoadingView("Searching YouTube Music…")
+                    RemoteLoadingView("Searching…")
                 }
                 is UiResource.Error -> item {
                     GlassEmptyState(
@@ -316,13 +321,13 @@ fun SearchScreen(
                             GlassEmptyState(
                                 icon = Icons.Rounded.SearchOff,
                                 title = "No ${selectedSearchTab.label.lowercase()} found",
-                                subtitle = "Try a different query or switch search category tabs.",
+                                subtitle = "Try a different search term or switch categories.",
                             )
                         }
                     } else {
                         val songsList = items.filterIsInstance<RemoteCatalogItem.Song>().map { it.track }
                         item {
-                            SectionHeader(title = "YouTube Music · ${selectedSearchTab.label} (${items.size})")
+                            SectionHeader(title = "${selectedSearchTab.label} (${items.size})")
                         }
                         items(items, key = { "yt_sr_${selectedSearchTab.name}_${it.id}" }) { item ->
                             when (item) {
@@ -365,9 +370,8 @@ fun SearchScreen(
                 }
             }
 
-            // Local device matches clearly separated below
             if (matchedLocalTracks.isNotEmpty()) {
-                item { SectionHeader(title = "In Your Local Library (${matchedLocalTracks.size})") }
+                item { SectionHeader(title = "In Your Library (${matchedLocalTracks.size})") }
                 items(matchedLocalTracks, key = { "loc_sr_${it.id}" }) { track ->
                     TrackRowItem(
                         track = track,
@@ -394,7 +398,7 @@ private fun RemoteEntityRow(
 ) {
     LiquidGlassCard(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(14.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp),
@@ -408,8 +412,8 @@ private fun RemoteEntityRow(
             RemoteArtworkImage(
                 url = thumbnailUrl,
                 contentDescription = title,
-                shape = if (isCircle) CircleShape else RoundedCornerShape(12.dp),
-                modifier = Modifier.size(52.dp),
+                shape = if (isCircle) CircleShape else RoundedCornerShape(10.dp),
+                modifier = Modifier.size(50.dp),
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

@@ -29,6 +29,10 @@ enum class StreamErrorCategory {
     AUTHENTICATION_REQUIRED,
     PO_TOKEN_REQUIRED,
     PO_TOKEN_UNAVAILABLE,
+    BOTGUARD_INIT_FAILURE,
+    BOTGUARD_RUNTIME_UNAVAILABLE,
+    JS_BRIDGE_UNAVAILABLE,
+    BOTGUARD_CHALLENGE_FAILURE,
     CLIENT_UNAVAILABLE,
     TRACK_UNPLAYABLE,
     GEO_RESTRICTED,
@@ -361,11 +365,13 @@ class AudioStreamResolver(
                     attemptOutcomes = primaryOutcomes,
                     message = e.message,
                 )
+                val initSnapNow = initStatusProvider()
                 val primaryCategory = classifyErrorCategory(
                     reason = e.reason,
                     attemptOutcomes = primaryOutcomes,
                     message = e.message,
-                    tokenProviderConfigured = initStatusProvider().tokenProviderConfigured,
+                    tokenProviderConfigured = initSnapNow.tokenProviderConfigured,
+                    poTokenTelemetry = initSnapNow.poTokenTelemetry,
                 )
 
                 // Pass 2: Legitimate manual-only TVHTML5_SAMSUNG anonymous fallback when fast
@@ -470,11 +476,13 @@ class AudioStreamResolver(
                             attemptOutcomes = combinedOutcomes,
                             message = e.message,
                         )
+                        val fbInitNow = initStatusProvider()
                         finalCategory = classifyErrorCategory(
                             reason = primaryExceptionReason(e, fbErr),
                             attemptOutcomes = combinedOutcomes,
                             message = e.message,
-                            tokenProviderConfigured = initStatusProvider().tokenProviderConfigured,
+                            tokenProviderConfigured = fbInitNow.tokenProviderConfigured,
+                            poTokenTelemetry = fbInitNow.poTokenTelemetry,
                         )
                     } catch (fbOther: Exception) {
                         guard.recordFailure(videoId)
@@ -814,6 +822,14 @@ class AudioStreamResolver(
             "No PO-token provider is configured for YouTube playback clients that require attestation."
         StreamErrorCategory.PO_TOKEN_REQUIRED ->
             "YouTube required a valid PO token / attestation for this track."
+        StreamErrorCategory.BOTGUARD_INIT_FAILURE ->
+            "BotGuard WebView runtime failed to initialize for PO-token attestation."
+        StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE ->
+            "BotGuard JavaScript runtime functions were unavailable inside the WebView asset."
+        StreamErrorCategory.JS_BRIDGE_UNAVAILABLE ->
+            "The Android-to-WebView JavaScript bridge (AuraPoTokenBridge) was unavailable after page load."
+        StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE ->
+            "BotGuard attestation challenge failed to produce a valid PO token."
         StreamErrorCategory.AUTHENTICATION_REQUIRED ->
             "YouTube Music requires sign-in to play streams on this session. Sign in via Settings → YouTube Music Account."
         StreamErrorCategory.GEO_RESTRICTED ->
@@ -877,6 +893,7 @@ class AudioStreamResolver(
             attemptOutcomes: List<String>,
             message: String?,
             tokenProviderConfigured: Boolean = false,
+            poTokenTelemetry: com.example.data.remote.potoken.PoTokenProviderTelemetry? = null,
         ): StreamErrorCategory {
             if (reason == StreamResolveException.Reason.NETWORK) {
                 return StreamErrorCategory.NETWORK_ERROR
@@ -901,15 +918,31 @@ class AudioStreamResolver(
                     contains("age_check") || contains("inappropriate for some users")
             fun String.isExpiredSignal(): Boolean =
                 contains("expired") || contains("http 410") || contains("410 gone") || contains("reload_player")
+            // Match genuine cipher/deobfuscation failures only — never InnerTubeX diagnostic
+            // metadata like "cipherOnly", "adaptive_cipher=0", or "progressive_cipher=0".
             fun String.isCipherSignal(): Boolean =
-                contains("cipher") || contains("quackjs") || contains("quack") ||
-                    contains("signature transform") || contains("n-transform") || contains("player_js")
+                contains("quackjs") || contains("quack") ||
+                    contains("signature transform") || contains("n-transform") ||
+                    contains("cipher compilation") || contains("cipher failed") ||
+                    contains("cipher error") || contains("cipher failure") ||
+                    contains("decipher failed") || contains("player_js failed") ||
+                    contains("player_js error")
             fun String.isConfigSignal(): Boolean =
                 contains("player config") || contains("watch config") || contains("missing config") ||
-                    contains("visitor data") || contains("faraday")
+                    contains("faraday")
+            fun String.isBotGuardInitSignal(): Boolean =
+                contains("botguard_init") || contains("botguard init") || contains("botguard vm") ||
+                    contains("webview unavailable") || contains("webview_crash") || contains("webview crashed") ||
+                    contains("po_token.html") || contains("render process gone")
+            fun String.isBotGuardChallengeSignal(): Boolean =
+                contains("botguard_challenge") || contains("botguard challenge") ||
+                    contains("generateit") || contains("att/get") ||
+                    contains("integrity response") || contains("integrity token") ||
+                    contains("untrusted or invalid botguard") || contains("botguard snapshot")
             fun String.isPoTokenSignal(): Boolean =
                 contains("po-token") || contains("po token") || contains("po_token") ||
-                    contains("potoken") || contains("gvs") || contains("attestation") || contains("botguard")
+                    contains("potoken") || contains("tokenunavailable") ||
+                    contains("gvs") || contains("attestation") || contains("botguard")
             fun String.isAuthSignal(): Boolean =
                 contains("login") || contains("sign in") || contains("sign_in") || contains("not a bot")
             fun String.isFormatSignal(): Boolean =
@@ -918,53 +951,83 @@ class AudioStreamResolver(
             fun String.isContentUnsupportedSignal(): Boolean =
                 contains("content type unsupported")
 
+            fun telemetryFallbackCategory(): StreamErrorCategory? = when {
+                poTokenTelemetry?.lastErrorKind == com.example.data.remote.potoken.PoTokenErrorKind.JS_BRIDGE_UNAVAILABLE ->
+                    StreamErrorCategory.JS_BRIDGE_UNAVAILABLE
+                poTokenTelemetry?.lastErrorKind == com.example.data.remote.potoken.PoTokenErrorKind.BOTGUARD_RUNTIME_UNAVAILABLE ->
+                    StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE
+                poTokenTelemetry?.runtimeStatus == com.example.data.remote.potoken.BotGuardRuntimeStatus.INIT_FAILED ||
+                    poTokenTelemetry?.runtimeStatus == com.example.data.remote.potoken.BotGuardRuntimeStatus.WEBVIEW_ERROR ->
+                    StreamErrorCategory.BOTGUARD_INIT_FAILURE
+                poTokenTelemetry?.runtimeStatus == com.example.data.remote.potoken.BotGuardRuntimeStatus.CHALLENGE_FAILED ->
+                    StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE
+                poTokenTelemetry?.runtimeStatus == com.example.data.remote.potoken.BotGuardRuntimeStatus.SERVICE_UNAVAILABLE ||
+                    poTokenTelemetry?.runtimeStatus == com.example.data.remote.potoken.BotGuardRuntimeStatus.COOLDOWN ->
+                    StreamErrorCategory.PO_TOKEN_UNAVAILABLE
+                else -> null
+            }
+
             val focus = if (executedOutcomes.isNotEmpty()) executedText else allText
 
             return when {
                 focus.isAgeSignal() -> StreamErrorCategory.AGE_RESTRICTED
                 focus.isGeoSignal() -> StreamErrorCategory.GEO_RESTRICTED
                 focus.isExpiredSignal() -> StreamErrorCategory.STREAM_EXPIRED
-                focus.isCipherSignal() -> StreamErrorCategory.CIPHER_ERROR
-                focus.isConfigSignal() -> StreamErrorCategory.CONFIGURATION_ERROR
+                focus.isBotGuardInitSignal() -> StreamErrorCategory.BOTGUARD_INIT_FAILURE
+                focus.isBotGuardChallengeSignal() -> StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE
                 executedOutcomes.isNotEmpty() -> {
                     val pureAuth = executedOutcomes.count { it.isAuthSignal() && !it.isPoTokenSignal() }
                     val poCount = executedOutcomes.count { it.isPoTokenSignal() }
                     val authCount = executedOutcomes.count { it.isAuthSignal() }
+                    val cipherCount = executedOutcomes.count { it.isCipherSignal() }
+                    val configCount = executedOutcomes.count { it.isConfigSignal() }
                     val unsupportedCount = executedOutcomes.count { it.isContentUnsupportedSignal() }
                     val formatCount = executedOutcomes.count { it.isFormatSignal() }
                     when {
-                        pureAuth > 0 && pureAuth >= poCount -> StreamErrorCategory.AUTHENTICATION_REQUIRED
-                        poCount > 0 -> if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
-                        authCount > 0 -> StreamErrorCategory.AUTHENTICATION_REQUIRED
+                        cipherCount > 0 && cipherCount > pureAuth && cipherCount > poCount ->
+                            StreamErrorCategory.CIPHER_ERROR
+                        configCount > 0 && configCount > pureAuth && configCount > poCount ->
+                            StreamErrorCategory.CONFIGURATION_ERROR
+                        pureAuth > 0 && pureAuth >= poCount ->
+                            StreamErrorCategory.AUTHENTICATION_REQUIRED
+                        poCount > 0 ->
+                            telemetryFallbackCategory()
+                                ?: if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
+                        authCount > 0 ->
+                            StreamErrorCategory.AUTHENTICATION_REQUIRED
                         formatCount > 0 || reason == StreamResolveException.Reason.NO_MUSIC_VIDEO ->
                             StreamErrorCategory.AUDIO_FORMAT_UNAVAILABLE
                         unsupportedCount > 0 || reason == StreamResolveException.Reason.EXPLICIT_UNSUPPORTED ->
                             StreamErrorCategory.CLIENT_UNAVAILABLE
                         reason == StreamResolveException.Reason.UNAVAILABLE ->
-                            StreamErrorCategory.TRACK_UNPLAYABLE
+                            telemetryFallbackCategory() ?: StreamErrorCategory.TRACK_UNPLAYABLE
                         reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM ->
-                            StreamErrorCategory.AUDIO_FORMAT_UNAVAILABLE
+                            telemetryFallbackCategory() ?: StreamErrorCategory.AUDIO_FORMAT_UNAVAILABLE
                         else -> StreamErrorCategory.UNKNOWN_ERROR
                     }
                 }
+                focus.isCipherSignal() -> StreamErrorCategory.CIPHER_ERROR
+                focus.isConfigSignal() -> StreamErrorCategory.CONFIGURATION_ERROR
                 selectionOutcomes.isNotEmpty() -> {
                     when {
                         allText.isPoTokenSignal() ->
-                            if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
+                            telemetryFallbackCategory()
+                                ?: if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
                         allText.isAuthSignal() -> StreamErrorCategory.AUTHENTICATION_REQUIRED
                         allText.isContentUnsupportedSignal() -> StreamErrorCategory.CLIENT_UNAVAILABLE
-                        else -> StreamErrorCategory.CLIENT_UNAVAILABLE
+                        else -> telemetryFallbackCategory() ?: StreamErrorCategory.CLIENT_UNAVAILABLE
                     }
                 }
                 reason == StreamResolveException.Reason.NO_MUSIC_VIDEO ->
                     StreamErrorCategory.AUDIO_FORMAT_UNAVAILABLE
                 reason == StreamResolveException.Reason.UNAVAILABLE ->
-                    StreamErrorCategory.TRACK_UNPLAYABLE
+                    telemetryFallbackCategory() ?: StreamErrorCategory.TRACK_UNPLAYABLE
                 reason == StreamResolveException.Reason.NO_PLAYABLE_STREAM ->
-                    StreamErrorCategory.AUDIO_FORMAT_UNAVAILABLE
+                    telemetryFallbackCategory() ?: StreamErrorCategory.AUDIO_FORMAT_UNAVAILABLE
                 msg.isAuthSignal() -> StreamErrorCategory.AUTHENTICATION_REQUIRED
                 msg.isPoTokenSignal() ->
-                    if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
+                    telemetryFallbackCategory()
+                        ?: if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
                 else -> StreamErrorCategory.UNKNOWN_ERROR
             }
         }
@@ -976,17 +1039,80 @@ class AudioStreamResolver(
         ): StreamErrorCategory {
             val lower = safeDetail.lowercase()
             return when {
+                e is com.example.data.remote.potoken.BotGuardInitException -> when (e.errorKind) {
+                    com.example.data.remote.potoken.PoTokenErrorKind.JS_BRIDGE_UNAVAILABLE ->
+                        StreamErrorCategory.JS_BRIDGE_UNAVAILABLE
+                    com.example.data.remote.potoken.PoTokenErrorKind.BOTGUARD_RUNTIME_UNAVAILABLE ->
+                        StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE
+                    else -> StreamErrorCategory.BOTGUARD_INIT_FAILURE
+                }
+                e is com.example.data.remote.potoken.BotGuardChallengeException ->
+                    StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE
+                e is com.example.data.remote.potoken.PoTokenServiceException -> when (e.kind) {
+                    com.example.data.remote.potoken.PoTokenErrorKind.JS_BRIDGE_UNAVAILABLE ->
+                        StreamErrorCategory.JS_BRIDGE_UNAVAILABLE
+                    com.example.data.remote.potoken.PoTokenErrorKind.BOTGUARD_RUNTIME_UNAVAILABLE ->
+                        StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE
+                    com.example.data.remote.potoken.PoTokenErrorKind.BOTGUARD_INIT,
+                    com.example.data.remote.potoken.PoTokenErrorKind.WEBVIEW_CRASH,
+                    -> StreamErrorCategory.BOTGUARD_INIT_FAILURE
+                    com.example.data.remote.potoken.PoTokenErrorKind.BOTGUARD_CHALLENGE ->
+                        StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE
+                    com.example.data.remote.potoken.PoTokenErrorKind.NETWORK ->
+                        StreamErrorCategory.NETWORK_ERROR
+                    com.example.data.remote.potoken.PoTokenErrorKind.TIMEOUT -> when (e.stage) {
+                        com.example.data.remote.potoken.PoTokenStage.WEBVIEW_CREATE,
+                        com.example.data.remote.potoken.PoTokenStage.WEBVIEW_CREATED,
+                        com.example.data.remote.potoken.PoTokenStage.BRIDGE_REGISTERED,
+                        com.example.data.remote.potoken.PoTokenStage.HTML_LOAD_STARTED,
+                        com.example.data.remote.potoken.PoTokenStage.HTML_PAGE_FINISHED,
+                        com.example.data.remote.potoken.PoTokenStage.WEBVIEW_LOAD,
+                        com.example.data.remote.potoken.PoTokenStage.BOTGUARD_VM_INIT,
+                        -> StreamErrorCategory.BOTGUARD_INIT_FAILURE
+                        com.example.data.remote.potoken.PoTokenStage.BRIDGE_PING_SUCCESS ->
+                            StreamErrorCategory.JS_BRIDGE_UNAVAILABLE
+                        com.example.data.remote.potoken.PoTokenStage.JS_RUNTIME_READY ->
+                            StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE
+                        com.example.data.remote.potoken.PoTokenStage.BOTGUARD_SNAPSHOT,
+                        com.example.data.remote.potoken.PoTokenStage.BOTGUARD_SNAPSHOT_READY,
+                        com.example.data.remote.potoken.PoTokenStage.GENERATE_IT,
+                        com.example.data.remote.potoken.PoTokenStage.GENERATE_IT_SUCCESS,
+                        com.example.data.remote.potoken.PoTokenStage.INTEGRITY_TOKEN_READY,
+                        com.example.data.remote.potoken.PoTokenStage.MINTER_INIT,
+                        com.example.data.remote.potoken.PoTokenStage.PO_TOKEN_MINTER_READY,
+                        com.example.data.remote.potoken.PoTokenStage.TOKEN_MINT_PLAYER,
+                        com.example.data.remote.potoken.PoTokenStage.TOKEN_MINT_STREAM,
+                        -> StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE
+                        else -> StreamErrorCategory.PO_TOKEN_UNAVAILABLE
+                    }
+                    else -> StreamErrorCategory.PO_TOKEN_UNAVAILABLE
+                }
+                lower.contains("js bridge") || lower.contains("js_bridge_unavailable") || lower.contains("aurapotokenbridge") ->
+                    StreamErrorCategory.JS_BRIDGE_UNAVAILABLE
+                lower.contains("botguard_runtime_unavailable") || lower.contains("botguard js runtime unavailable") ->
+                    StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE
+                lower.contains("botguard_init") || lower.contains("botguard init") || lower.contains("botguard vm") ||
+                    lower.contains("webview unavailable") || lower.contains("webview_crash") ||
+                    lower.contains("po_token.html") || lower.contains("render process gone") ->
+                    StreamErrorCategory.BOTGUARD_INIT_FAILURE
+                lower.contains("botguard_challenge") || lower.contains("botguard challenge") ||
+                    lower.contains("generateit") || lower.contains("att/get") ||
+                    lower.contains("integrity response") || lower.contains("integrity token") ||
+                    lower.contains("untrusted or invalid botguard") || lower.contains("botguard snapshot") ->
+                    StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE
+                lower.contains("potokenservice") || lower.contains("po-token") || lower.contains("po token") ||
+                    lower.contains("po_token") || lower.contains("potoken") || lower.contains("attestation") ||
+                    lower.contains("botguard") ->
+                    StreamErrorCategory.PO_TOKEN_UNAVAILABLE
                 e is java.io.IOException || lower.contains("timeout") || lower.contains("resolve host") ->
                     StreamErrorCategory.NETWORK_ERROR
                 lower.contains("410") || lower.contains("expired") || lower.contains("reload_player") ->
                     StreamErrorCategory.STREAM_EXPIRED
-                lower.contains("cipher") || lower.contains("quack") || lower.contains("signature transform") || lower.contains("n-transform") ->
+                lower.contains("quack") || lower.contains("signature transform") || lower.contains("n-transform") ||
+                    lower.contains("cipher compilation") || lower.contains("cipher failed") || lower.contains("cipher error") ->
                     StreamErrorCategory.CIPHER_ERROR
                 lower.contains("player config") || lower.contains("watch config") || lower.contains("faraday") ->
                     StreamErrorCategory.CONFIGURATION_ERROR
-                lower.contains("po-token") || lower.contains("po token") || lower.contains("po_token") ||
-                    lower.contains("potoken") || lower.contains("attestation") || lower.contains("botguard") ->
-                    if (tokenProviderConfigured) StreamErrorCategory.PO_TOKEN_REQUIRED else StreamErrorCategory.PO_TOKEN_UNAVAILABLE
                 lower.contains("login") || lower.contains("sign in") || lower.contains("sign_in") || lower.contains("not a bot") ->
                     StreamErrorCategory.AUTHENTICATION_REQUIRED
                 lower.contains("content type unsupported") ->
@@ -1018,18 +1144,22 @@ class AudioStreamResolver(
                     contains("po token") ||
                     contains("po_token") ||
                     contains("potoken") ||
+                    contains("tokenunavailable") ||
                     contains("gvs") ||
                     contains("attestation") ||
                     contains("botguard")
 
             fun String.isCipherSignal(): Boolean =
-                contains("cipher") ||
-                    contains("quackjs") ||
+                contains("quackjs") ||
                     contains("quack") ||
-                    contains("player_js") ||
                     contains("player config") ||
                     contains("signature transform") ||
                     contains("n-transform") ||
+                    contains("cipher compilation") ||
+                    contains("cipher failed") ||
+                    contains("cipher error") ||
+                    contains("cipher failure") ||
+                    contains("decipher failed") ||
                     contains("reload_player")
 
             fun String.isAuthSignal(): Boolean =
@@ -1050,7 +1180,7 @@ class AudioStreamResolver(
                 val pureAuthCount = executedOutcomes.count { it.isAuthSignal() && !it.isPoTokenSignal() }
                 val contentCount = executedOutcomes.count { it.isContentUnsupportedSignal() }
                 return when {
-                    cipherCount > 0 && cipherCount >= poTokenCount && cipherCount > pureAuthCount ->
+                    cipherCount > 0 && cipherCount > poTokenCount && cipherCount > pureAuthCount ->
                         StreamFailureStage.CONFIG_OR_CIPHER
                     pureAuthCount > 0 && pureAuthCount >= poTokenCount && pureAuthCount >= contentCount ->
                         StreamFailureStage.AUTH_REQUIRED
@@ -1102,6 +1232,16 @@ class AudioStreamResolver(
         fun classifyThrowableStage(e: Throwable, safeDetail: String): StreamFailureStage {
             val lower = safeDetail.lowercase()
             return when {
+                e is com.example.data.remote.potoken.BotGuardInitException ||
+                    e is com.example.data.remote.potoken.BotGuardChallengeException ||
+                    e is com.example.data.remote.potoken.PoTokenServiceException ->
+                    if (e is com.example.data.remote.potoken.PoTokenServiceException &&
+                        e.kind == com.example.data.remote.potoken.PoTokenErrorKind.NETWORK
+                    ) {
+                        StreamFailureStage.NETWORK
+                    } else {
+                        StreamFailureStage.PO_TOKEN_OR_ATTESTATION
+                    }
                 e is java.io.IOException || lower.contains("timeout") || lower.contains("resolve host") ->
                     StreamFailureStage.NETWORK
                 lower.contains("po-token") ||
@@ -1109,7 +1249,10 @@ class AudioStreamResolver(
                     lower.contains("po_token") ||
                     lower.contains("potoken") ||
                     lower.contains("attestation") ||
-                    lower.contains("botguard") ->
+                    lower.contains("botguard") ||
+                    lower.contains("generateit") ||
+                    lower.contains("att/get") ||
+                    lower.contains("po_token.html") ->
                     StreamFailureStage.PO_TOKEN_OR_ATTESTATION
                 lower.contains("cipher") ||
                     lower.contains("quack") ||

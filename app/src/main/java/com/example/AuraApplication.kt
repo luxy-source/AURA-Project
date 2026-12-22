@@ -1,6 +1,10 @@
 package com.example
 
+import android.app.ActivityManager
 import android.app.Application
+import android.os.Build
+import android.os.Process
+import android.webkit.WebView
 import com.example.data.local.AuraDatabase
 import com.example.data.local.SettingsStore
 import com.example.data.remote.AudioStreamResolver
@@ -10,6 +14,9 @@ import com.example.data.remote.TvSamsungFallbackGuard
 import com.example.data.remote.YouTubeAuthManager
 import com.example.data.remote.YouTubeMusicApiService
 import com.example.data.remote.YouTubeMusicRepository
+import com.example.data.remote.potoken.AndroidContextProvider
+import com.example.data.remote.potoken.AndroidTokenProvider
+import com.example.data.remote.potoken.PlatformTokenProvider
 import com.example.data.source.MusicRepository
 import com.example.playback.EqualizerManager
 import com.example.playback.PlayerController
@@ -32,6 +39,8 @@ class AuraApplication : Application() {
         private set
     lateinit var tvSamsungFallbackGuard: TvSamsungFallbackGuard
         private set
+    lateinit var tokenProvider: AndroidTokenProvider
+        private set
     lateinit var innerTubeXClientProvider: InnerTubeXClientProvider
         private set
     lateinit var youTubeAuthManager: YouTubeAuthManager
@@ -49,6 +58,15 @@ class AuraApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AndroidContextProvider.init(this)
+
+        // When Android boots the isolated `:potoken` process for PoTokenService,
+        // skip initializing Room, ExoPlayer, InnerTubeX, and auth storage.
+        if (isPoTokenProcess()) {
+            ensurePoTokenDataDir()
+            return
+        }
+
         database = AuraDatabase.getInstance(this)
         settingsStore = SettingsStore(this)
         repository = MusicRepository(
@@ -56,14 +74,29 @@ class AuraApplication : Application() {
             dao = database.auraDao(),
         )
 
-        // Initialize official InnerTubeX v0.14.0 pipeline with persistent Faraday config store:
+        // Initialize official InnerTubeX v0.14.0 pipeline with persistent Faraday config store
+        // and Android BotGuard PO Token provider (backed by isolated :potoken PoTokenService):
         // HttpClient -> InnerTube -> RemotePlayerConfigStore -> YouTubeCipherService
         // -> YtConfigParserImpl -> InnerTubeExtractor
         playerConfigRepository = SharedPrefsPlayerConfigRepository(this)
         tvSamsungFallbackGuard = TvSamsungFallbackGuard()
-        innerTubeXClientProvider = InnerTubeXClientProvider(
-            playerConfigRepository = playerConfigRepository,
+
+        // Deferred live reference to the active InnerTube session snapshot so AndroidTokenProvider
+        // always reads the current authenticated cookie & visitorData (or anonymous visitorData).
+        var liveClientProvider: InnerTubeXClientProvider? = null
+        tokenProvider = PlatformTokenProvider.create(
+            context = this,
+            sessionCookieProvider = { liveClientProvider?.innerTube?.sessionSnapshot()?.cookie },
+            visitorDataProvider = { liveClientProvider?.innerTube?.sessionSnapshot()?.visitorData },
         )
+
+        innerTubeXClientProvider = InnerTubeXClientProvider(
+            tokenProvider = tokenProvider,
+            playerConfigRepository = playerConfigRepository,
+            poTokenTelemetryProvider = { tokenProvider.currentTelemetry() },
+        )
+        liveClientProvider = innerTubeXClientProvider
+
         audioStreamResolver = AudioStreamResolver(
             extractor = innerTubeXClientProvider.extractor,
             initStatusProvider = { innerTubeXClientProvider.initStatus.value },
@@ -80,6 +113,7 @@ class AuraApplication : Application() {
             onSessionChanged = {
                 audioStreamResolver.clearCache()
                 tvSamsungFallbackGuard.reset()
+                appScope.launch { tokenProvider.invalidateAttestation() }
             },
         )
         youTubeMusicApi = YouTubeMusicApiService(innerTubeXClientProvider.innerTube)
@@ -98,7 +132,7 @@ class AuraApplication : Application() {
         )
 
         // Serialize startup: restore encrypted session BEFORE prewarming extractor/visitorData
-        // so authenticated vs anonymous mode is consistent from the first request.
+        // and BotGuard PO Token runtime so authenticated vs anonymous mode is consistent.
         appScope.launch {
             youTubeAuthManager.restoreSavedSession()
             innerTubeXClientProvider.prewarm()
@@ -106,7 +140,45 @@ class AuraApplication : Application() {
     }
 
     override fun onTerminate() {
-        innerTubeXClientProvider.close()
+        if (!isPoTokenProcess() && ::innerTubeXClientProvider.isInitialized) {
+            appScope.launch { tokenProvider.close() }
+            innerTubeXClientProvider.close()
+        }
         super.onTerminate()
+    }
+
+    private fun isPoTokenProcess(): Boolean {
+        val processName = currentProcessName()
+        return processName?.endsWith(PO_TOKEN_PROCESS_SUFFIX) == true
+    }
+
+    private fun currentProcessName(): String? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return getProcessName()
+        }
+        val pid = Process.myPid()
+        val manager = getSystemService(ActivityManager::class.java) ?: return null
+        return manager.runningAppProcesses?.firstOrNull { it.pid == pid }?.processName
+    }
+
+    companion object {
+        private const val TAG = "AuraApplication"
+        private const val PO_TOKEN_PROCESS_SUFFIX = ":potoken"
+
+        @Volatile
+        private var poTokenDataDirConfigured = false
+
+        fun ensurePoTokenDataDir() {
+            if (poTokenDataDirConfigured) return
+            poTokenDataDirConfigured = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                runCatching {
+                    WebView.setDataDirectorySuffix("potoken")
+                    android.util.Log.i(TAG, "Configured WebView data directory suffix=potoken")
+                }.onFailure { err ->
+                    android.util.Log.w(TAG, "WebView.setDataDirectorySuffix(potoken) note: ${err::class.simpleName}")
+                }
+            }
+        }
     }
 }

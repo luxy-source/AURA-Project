@@ -543,7 +543,7 @@ fun LyricsEditorBottomSheet(
                         },
                         colors = ButtonDefaults.buttonColors(
                             containerColor = AuraTheme.glass.palette.primary,
-                            contentColor = TextPrimary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
                         ),
                         modifier = Modifier.testTag("lyrics_save_button"),
                     ) {
@@ -686,7 +686,10 @@ fun PlaylistEditDialog(
                         onDismiss()
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AuraTheme.glass.palette.primary, contentColor = TextPrimary),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = AuraTheme.glass.palette.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
             ) {
                 Text(confirmLabel)
             }
@@ -726,7 +729,7 @@ fun StreamingProvidersBottomSheet(
                 }
             }
             Text(
-                "Aura supports local MediaStore and Storage Access Framework audio out of the box, and exposes clean adapter interfaces for authorized streaming services without unauthorized extraction or DRM bypass.",
+                "LYVORA supports local MediaStore and Storage Access Framework audio out of the box, and exposes clean adapter interfaces for authorized streaming services without unauthorized extraction or DRM bypass.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
             )
@@ -768,14 +771,14 @@ fun AboutAuraDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = DeepCharcoal,
-        icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = AuraTheme.glass.palette.tertiary) },
-        title = { Text("Aura Music Player", color = TextPrimary, style = MaterialTheme.typography.headlineMedium) },
+        icon = { Icon(Icons.Rounded.Info, contentDescription = null, tint = AuraTheme.glass.palette.primary) },
+        title = { Text("LYVORA", color = TextPrimary, style = MaterialTheme.typography.headlineMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    "Version 1.0 · Liquid Glass Edition",
+                    "Version 1.0 · Dark Premium Edition",
                     style = MaterialTheme.typography.labelMedium,
-                    color = AuraTheme.glass.palette.tertiary,
+                    color = AuraTheme.glass.palette.primary,
                 )
                 Text(
                     "Built natively with Kotlin, Jetpack Compose, Material 3, Media3 ExoPlayer, MediaSessionService, Room, and DataStore Preferences.",
@@ -783,7 +786,7 @@ fun AboutAuraDialog(onDismiss: () -> Unit) {
                     color = TextSecondary,
                 )
                 Text(
-                    "Features real-time synchronized LRC and static lyrics, dynamic artwork glow, background & lock-screen playback, hardware equalizer, sleep timer, and local MediaStore/SAF library management.",
+                    "Features real-time synchronized LRC and static lyrics, restrained dark editorial design, background & lock-screen playback, hardware equalizer, sleep timer, and local MediaStore/SAF library management.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextTertiary,
                 )
@@ -792,7 +795,8 @@ fun AboutAuraDialog(onDismiss: () -> Unit) {
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = AuraTheme.glass.palette.primary, contentColor = TextPrimary),
+                colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = VoidBlack),
+                shape = CircleShape,
             ) {
                 Text("Done")
             }

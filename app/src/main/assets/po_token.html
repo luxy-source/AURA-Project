@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>LYVORA PO Token Runtime</title>
+</head>
+<body>
+<script>
+(function () {
+  "use strict";
+
+  var BRIDGE_NAME = "AuraPoTokenBridge";
+  var VM_INIT_TIMEOUT_MS = 10000;
+  var SNAPSHOT_TIMEOUT_MS = 12000;
+  var MINTER_INIT_TIMEOUT_MS = 8000;
+  var MINT_TIMEOUT_MS = 8000;
+
+  var activeVm = null;
+  var activeGlobalName = null;
+  var activeProgram = null;
+  var webPoSignalOutput = null;
+  var poTokenMinter = null;
+  var loadedInterpreterHash = null;
+  var activeRequestId = null;
+  var runEpoch = 0;
+  var bootErrors = [];
+  var bridgePingVerified = false;
+  var runtimeReadyReported = false;
+
+  function getBridge() {
+    try {
+      return window[BRIDGE_NAME] || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function safeErrorMessage(err) {
+    if (!err) return "Unknown BotGuard JS error";
+    if (typeof err === "string") return err.slice(0, 240);
+    if (err.message) return String(err.message).slice(0, 240);
+    return String(err).slice(0, 240);
+  }
+
+  function recordBootError(err) {
+    var msg = safeErrorMessage(err);
+    if (bootErrors.length < 6) {
+      bootErrors.push(msg);
+    }
+    return msg;
+  }
+
+  function notifyStage(requestId, stage) {
+    var bridge = getBridge();
+    if (bridge && typeof bridge.onStage === "function") {
+      try {
+        bridge.onStage(requestId ? String(requestId) : "", String(stage));
+      } catch (_e) {
+        // Never allow telemetry failure to interrupt attestation execution.
+      }
+    }
+  }
+
+  function notifyError(requestId, err) {
+    var bridge = getBridge();
+    var msg = safeErrorMessage(err);
+    if (requestId && bridge && typeof bridge.onError === "function") {
+      try {
+        bridge.onError(String(requestId), msg);
+      } catch (_e) {}
+    }
+    return msg;
+  }
+
+  function isCurrentRun(epoch, requestId) {
+    if (epoch !== runEpoch) return false;
+    if (requestId && activeRequestId !== null && String(requestId) !== activeRequestId) {
+      return false;
+    }
+    return true;
+  }
+
+  window.addEventListener("error", function (event) {
+    var msg = event && event.message ? event.message : "Unhandled JS error";
+    if (activeRequestId) {
+      notifyError(activeRequestId, msg);
+    } else {
+      recordBootError(msg);
+    }
+  });
+
+  window.addEventListener("unhandledrejection", function (event) {
+    var reason = event && event.reason ? event.reason : "Unhandled JS rejection";
+    if (activeRequestId) {
+      notifyError(activeRequestId, reason);
+    } else {
+      recordBootError(reason);
+    }
+  });
+
+  function pingPoTokenBridge() {
+    var bridge = getBridge();
+    if (!bridge || typeof bridge.ping !== "function") {
+      bridgePingVerified = false;
+      return false;
+    }
+    try {
+      var res = bridge.ping();
+      bridgePingVerified = (res === "PONG");
+      return bridgePingVerified;
+    } catch (err) {
+      recordBootError("Bridge ping failed: " + safeErrorMessage(err));
+      bridgePingVerified = false;
+      return false;
+    }
+  }
+
+  function checkRuntimeStatus() {
+    var bridge = getBridge();
+    var bridgeType = "undefined";
+    try {
+      bridgeType = typeof window[BRIDGE_NAME];
+    } catch (_e) {
+      bridgeType = "error";
+    }
+    var hasBridge = bridge !== null && (bridgeType === "object" || bridgeType === "function");
+    var hasPingFn = hasBridge && typeof bridge.ping === "function";
+    var hasOnReadyFn = hasBridge && typeof bridge.onBotGuardReady === "function";
+    var hasOnSnapshotFn = hasBridge && typeof bridge.onBotGuardSnapshot === "function";
+    var hasOnMinterReadyFn = hasBridge && typeof bridge.onMinterReady === "function";
+    var hasOnPoTokenFn = hasBridge && typeof bridge.onPoToken === "function";
+    var hasOnErrorFn = hasBridge && typeof bridge.onError === "function";
+    var pingOk = hasPingFn ? pingPoTokenBridge() : false;
+
+    var hasLoadBotGuard = typeof window.loadBotGuard === "function";
+    var hasSnapshot = typeof window.snapshot === "function";
+    var hasRunBotGuard = typeof window.runBotGuard === "function";
+    var hasCreatePoTokenMinter = typeof window.createPoTokenMinter === "function";
+    var hasObtainPoToken = typeof window.obtainPoToken === "function";
+    var hasResetBotGuard = typeof window.resetBotGuard === "function";
+
+    var allBridgeFns = hasBridge && hasPingFn && hasOnReadyFn && hasOnSnapshotFn &&
+      hasOnMinterReadyFn && hasOnPoTokenFn && hasOnErrorFn && pingOk;
+    var allRuntimeFns = hasLoadBotGuard && hasSnapshot && hasRunBotGuard &&
+      hasCreatePoTokenMinter && hasObtainPoToken && hasResetBotGuard;
+
+    var origin = "";
+    try {
+      origin = window.location && window.location.origin ? String(window.location.origin) : "";
+    } catch (_e) {}
+
+    return {
+      ready: !!(allBridgeFns && allRuntimeFns),
+      hasBridge: hasBridge,
+      bridgeType: bridgeType,
+      hasPingFn: hasPingFn,
+      hasOnReadyFn: hasOnReadyFn,
+      hasOnSnapshotFn: hasOnSnapshotFn,
+      hasOnMinterReadyFn: hasOnMinterReadyFn,
+      hasOnPoTokenFn: hasOnPoTokenFn,
+      hasOnErrorFn: hasOnErrorFn,
+      bridgePingOk: pingOk,
+      hasLoadBotGuard: hasLoadBotGuard,
+      hasSnapshot: hasSnapshot,
+      hasRunBotGuard: hasRunBotGuard,
+      hasCreatePoTokenMinter: hasCreatePoTokenMinter,
+      hasObtainPoToken: hasObtainPoToken,
+      hasResetBotGuard: hasResetBotGuard,
+      allBridgeFns: allBridgeFns,
+      allRuntimeFns: allRuntimeFns,
+      readyState: document ? String(document.readyState || "") : "",
+      origin: origin,
+      bootErrors: bootErrors.slice(0, 6)
+    };
+  }
+
+  function evaluateInterpreter(scriptText) {
+    if (!scriptText || typeof scriptText !== "string") {
+      throw new Error("BotGuard interpreter script is empty");
+    }
+    // Execute verified interpreter script downloaded from trusted Google host by native layer.
+    var indirectEval = eval;
+    indirectEval(scriptText);
+  }
+
+  function loadBotGuard(challengeData, epoch) {
+    return new Promise(function (resolve, reject) {
+      var timerId = null;
+      var settled = false;
+      var fail = function (err) {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) clearTimeout(timerId);
+        reject(err);
+      };
+
+      try {
+        var data = typeof challengeData === "string" ? JSON.parse(challengeData) : challengeData;
+        if (!data || typeof data !== "object") {
+          throw new Error("Invalid challengeData payload");
+        }
+        var interpreterObj = data.interpreterJavascript || {};
+        var script = interpreterObj.privateDoNotAccessOrElseSafeScriptWrappedValue;
+        var program = data.program;
+        var globalName = data.globalName;
+        var interpreterHash = data.interpreterHash || null;
+
+        if (!program || typeof program !== "string") {
+          throw new Error("Challenge is missing BotGuard program");
+        }
+        if (!globalName || typeof globalName !== "string") {
+          throw new Error("Challenge is missing BotGuard globalName");
+        }
+
+        if (script && (interpreterHash !== loadedInterpreterHash || typeof window[globalName] === "undefined")) {
+          evaluateInterpreter(script);
+          loadedInterpreterHash = interpreterHash;
+        }
+
+        var bgGlobal = window[globalName];
+        if (!bgGlobal || typeof bgGlobal.a !== "function") {
+          throw new Error("BotGuard VM entry point is unavailable on global object");
+        }
+
+        if (activeRequestId) {
+          notifyStage(activeRequestId, "BOTGUARD_INTERPRETER_READY");
+        }
+
+        if (typeof epoch === "number" && epoch !== runEpoch) {
+          fail(new Error("BotGuard run superseded"));
+          return;
+        }
+
+        activeGlobalName = globalName;
+        activeProgram = program;
+        webPoSignalOutput = [];
+        poTokenMinter = null;
+
+        var signalOutput = webPoSignalOutput;
+        var vmInitResult = null;
+
+        var onVmReady = function (asyncSnapshotFn) {
+          if (settled) return;
+          if (typeof epoch === "number" && epoch !== runEpoch) {
+            fail(new Error("BotGuard run superseded"));
+            return;
+          }
+          settled = true;
+          if (timerId !== null) clearTimeout(timerId);
+          activeVm = {
+            asyncSnapshotFn: asyncSnapshotFn,
+            rawResult: vmInitResult,
+            webPoSignalOutput: signalOutput
+          };
+          resolve({
+            ready: true,
+            globalName: globalName,
+            hasAsyncSnapshot: typeof asyncSnapshotFn === "function"
+          });
+        };
+
+        timerId = setTimeout(function () {
+          fail(new Error("Timed out waiting for BotGuard VM initialization"));
+        }, VM_INIT_TIMEOUT_MS);
+
+        var vmOptions = [
+          program,
+          onVmReady,
+          true,
+          undefined,
+          function () {},
+          [[], []]
+        ];
+
+        // Support both official BotGuard .a(...) initialization shapes cleanly.
+        if (bgGlobal.a.length >= 2) {
+          vmInitResult = bgGlobal.a(program, onVmReady, true, undefined, function () {}, [[], []]);
+        } else {
+          vmInitResult = bgGlobal.a.apply(bgGlobal, vmOptions);
+        }
+
+        // If the VM returned a synchronous object with asyncSnapshotFunction before invoking callback.
+        if (!settled && vmInitResult && typeof vmInitResult.asyncSnapshotFunction === "function") {
+          onVmReady(vmInitResult.asyncSnapshotFunction);
+        } else if (!settled && vmInitResult && typeof vmInitResult.invoke === "function") {
+          onVmReady(function (callback) {
+            return vmInitResult.invoke(callback);
+          });
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function snapshot(epoch) {
+    return new Promise(function (resolve, reject) {
+      var timerId = null;
+      var settled = false;
+      var fail = function (err) {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) clearTimeout(timerId);
+        reject(err);
+      };
+
+      try {
+        if (typeof epoch === "number" && epoch !== runEpoch) {
+          throw new Error("BotGuard run superseded");
+        }
+        if (!activeVm || typeof activeVm.asyncSnapshotFn !== "function") {
+          throw new Error("BotGuard VM is not initialized");
+        }
+        var finish = function (response) {
+          if (settled) return;
+          if (typeof epoch === "number" && epoch !== runEpoch) {
+            fail(new Error("BotGuard run superseded"));
+            return;
+          }
+          settled = true;
+          if (timerId !== null) clearTimeout(timerId);
+          if (!response || typeof response !== "string") {
+            reject(new Error("BotGuard snapshot returned empty response"));
+            return;
+          }
+          resolve(response);
+        };
+
+        timerId = setTimeout(function () {
+          fail(new Error("Timed out waiting for BotGuard snapshot"));
+        }, SNAPSHOT_TIMEOUT_MS);
+
+        var signalOutput = webPoSignalOutput || [];
+
+        var maybePromise = activeVm.asyncSnapshotFn(function (resp) {
+          finish(resp);
+        }, [
+          undefined,
+          undefined,
+          signalOutput,
+          undefined
+        ]);
+
+        if (maybePromise && typeof maybePromise.then === "function") {
+          maybePromise.then(function (resp) {
+            if (typeof resp === "string") {
+              finish(resp);
+            }
+          }).catch(function (err) {
+            fail(err);
+          });
+        }
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function runBotGuard(challengeData, requestId) {
+    var epoch = ++runEpoch;
+    var reqStr = requestId ? String(requestId) : null;
+    activeRequestId = reqStr;
+    notifyStage(reqStr, "BOTGUARD_VM_INIT");
+
+    return loadBotGuard(challengeData, epoch)
+      .then(function () {
+        if (!isCurrentRun(epoch, reqStr)) {
+          throw new Error("BotGuard run superseded");
+        }
+        notifyStage(reqStr, "BOTGUARD_VM_READY");
+        var bridge = getBridge();
+        if (reqStr && bridge && typeof bridge.onBotGuardReady === "function") {
+          bridge.onBotGuardReady(reqStr);
+        }
+        notifyStage(reqStr, "BOTGUARD_SNAPSHOT");
+        return snapshot(epoch);
+      })
+      .then(function (botguardResponse) {
+        if (!isCurrentRun(epoch, reqStr)) {
+          throw new Error("BotGuard run superseded");
+        }
+        notifyStage(reqStr, "BOTGUARD_SNAPSHOT_READY");
+        activeRequestId = null;
+        var bridge = getBridge();
+        if (reqStr && bridge && typeof bridge.onBotGuardSnapshot === "function") {
+          bridge.onBotGuardSnapshot(reqStr, botguardResponse);
+        }
+        return botguardResponse;
+      })
+      .catch(function (err) {
+        if (activeRequestId === reqStr) {
+          activeRequestId = null;
+        }
+        if (epoch === runEpoch && reqStr) {
+          notifyError(reqStr, err);
+        }
+        throw err;
+      });
+  }
+
+  function createPoTokenMinter(signalOutputOrNull, integrityToken, requestId) {
+    var epoch = ++runEpoch;
+    var reqStr = requestId ? String(requestId) : null;
+    activeRequestId = reqStr;
+    notifyStage(reqStr, "MINTER_INIT");
+
+    return new Promise(function (resolve, reject) {
+      var timerId = null;
+      var settled = false;
+      var fail = function (err) {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) clearTimeout(timerId);
+        if (activeRequestId === reqStr) {
+          activeRequestId = null;
+        }
+        if (epoch === runEpoch && reqStr) {
+          notifyError(reqStr, err);
+        }
+        reject(err);
+      };
+
+      try {
+        var signalArr = signalOutputOrNull || webPoSignalOutput;
+        if (!Array.isArray(signalArr) || signalArr.length === 0 || typeof signalArr[0] !== "function") {
+          throw new Error("BotGuard webPoSignalOutput[0] minter factory is unavailable");
+        }
+        var tokenBytes = (integrityToken instanceof Uint8Array) ? integrityToken : new Uint8Array(integrityToken || []);
+        if (tokenBytes.length === 0) {
+          throw new Error("Integrity token bytes are empty");
+        }
+
+        timerId = setTimeout(function () {
+          fail(new Error("Timed out initializing PO token minter"));
+        }, MINTER_INIT_TIMEOUT_MS);
+
+        Promise.resolve(signalArr[0](tokenBytes))
+          .then(function (minterFn) {
+            if (settled) return;
+            if (!isCurrentRun(epoch, reqStr)) {
+              fail(new Error("Minter initialization superseded"));
+              return;
+            }
+            if (typeof minterFn !== "function") {
+              throw new Error("BotGuard did not return a PO token minter function");
+            }
+            settled = true;
+            if (timerId !== null) clearTimeout(timerId);
+            poTokenMinter = minterFn;
+            activeRequestId = null;
+            notifyStage(reqStr, "PO_TOKEN_MINTER_READY");
+            var bridge = getBridge();
+            if (reqStr && bridge && typeof bridge.onMinterReady === "function") {
+              bridge.onMinterReady(reqStr);
+            }
+            resolve(true);
+          })
+          .catch(function (err) {
+            fail(err);
+          });
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function u8ToCsvString(u8) {
+    if (!u8 || typeof u8.length !== "number") {
+      throw new Error("Minted PO token is not a byte array");
+    }
+    var parts = new Array(u8.length);
+    for (var i = 0; i < u8.length; i++) {
+      parts[i] = String(u8[i] & 0xFF);
+    }
+    return parts.join(",");
+  }
+
+  function obtainPoToken(identifier, requestId) {
+    var epoch = ++runEpoch;
+    var reqStr = requestId ? String(requestId) : null;
+    activeRequestId = reqStr;
+
+    return new Promise(function (resolve, reject) {
+      var timerId = null;
+      var settled = false;
+      var fail = function (err) {
+        if (settled) return;
+        settled = true;
+        if (timerId !== null) clearTimeout(timerId);
+        if (activeRequestId === reqStr) {
+          activeRequestId = null;
+        }
+        if (epoch === runEpoch && reqStr) {
+          notifyError(reqStr, err);
+        }
+        reject(err);
+      };
+
+      try {
+        if (typeof poTokenMinter !== "function") {
+          throw new Error("PO token minter is not initialized");
+        }
+        var idBytes = (identifier instanceof Uint8Array) ? identifier : new Uint8Array(identifier || []);
+        if (idBytes.length === 0) {
+          throw new Error("PO token identifier bytes are empty");
+        }
+
+        timerId = setTimeout(function () {
+          fail(new Error("Timed out minting PO token"));
+        }, MINT_TIMEOUT_MS);
+
+        Promise.resolve(poTokenMinter(idBytes))
+          .then(function (tokenU8) {
+            if (settled) return;
+            if (!isCurrentRun(epoch, reqStr)) {
+              fail(new Error("PO token mint superseded"));
+              return;
+            }
+            var csv = u8ToCsvString(tokenU8);
+            settled = true;
+            if (timerId !== null) clearTimeout(timerId);
+            activeRequestId = null;
+            notifyStage(reqStr, "PO_TOKEN_GENERATION_SUCCESS");
+            var bridge = getBridge();
+            if (reqStr && bridge && typeof bridge.onPoToken === "function") {
+              bridge.onPoToken(reqStr, csv);
+            }
+            resolve(csv);
+          })
+          .catch(function (err) {
+            fail(err);
+          });
+      } catch (err) {
+        fail(err);
+      }
+    });
+  }
+
+  function resetBotGuard() {
+    runEpoch++;
+    activeRequestId = null;
+    activeVm = null;
+    activeGlobalName = null;
+    activeProgram = null;
+    webPoSignalOutput = null;
+    poTokenMinter = null;
+    loadedInterpreterHash = null;
+  }
+
+  function reportReadyIfVerified() {
+    if (runtimeReadyReported) return true;
+    var status = checkRuntimeStatus();
+    if (status.ready) {
+      var bridge = getBridge();
+      if (bridge && typeof bridge.onRuntimeReady === "function") {
+        runtimeReadyReported = true;
+        try {
+          bridge.onRuntimeReady(JSON.stringify(status));
+        } catch (err) {
+          runtimeReadyReported = false;
+          recordBootError("onRuntimeReady threw: " + safeErrorMessage(err));
+        }
+      }
+      return true;
+    }
+    return false;
+  }
+
+  // Expose required runtime functions cleanly on window.
+  window.loadBotGuard = loadBotGuard;
+  window.snapshot = snapshot;
+  window.runBotGuard = runBotGuard;
+  window.createPoTokenMinter = createPoTokenMinter;
+  window.obtainPoToken = obtainPoToken;
+  window.resetBotGuard = resetBotGuard;
+  window.pingPoTokenBridge = pingPoTokenBridge;
+  window.__poTokenBootStatus = checkRuntimeStatus;
+
+  // Attempt immediate handshake once bridge + runtime functions are mounted.
+  reportReadyIfVerified();
+  if (!runtimeReadyReported && document && document.addEventListener) {
+    document.addEventListener("DOMContentLoaded", function () {
+      reportReadyIfVerified();
+    });
+  }
+})();
+</script>
+</body>
+</html>

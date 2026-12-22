@@ -40,18 +40,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.Album
 import com.example.data.model.Artist
+import com.example.data.model.AudioSourceType
 import com.example.data.model.Playlist
 import com.example.data.model.Track
 import com.example.data.remote.RemoteCatalogItem
@@ -64,10 +67,13 @@ import com.example.ui.components.LiquidGlassPill
 import com.example.ui.components.TrackArtwork
 import com.example.ui.components.formatDuration
 import com.example.ui.theme.AuraTheme
+import com.example.ui.theme.DeepCharcoal
+import com.example.ui.theme.ElevatedCharcoal
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.VelvetRose
+import com.example.ui.theme.VoidBlack
 import java.util.Calendar
 
 @Composable
@@ -103,7 +109,7 @@ fun HomeScreen(
             in 5..11 -> "Good morning"
             in 12..17 -> "Good afternoon"
             in 18..22 -> "Good evening"
-            else -> "Late night session"
+            else -> "Late night"
         }
     }
     val heroTrack = recentTracks.firstOrNull()
@@ -112,20 +118,20 @@ fun HomeScreen(
             ?.filterIsInstance<RemoteCatalogItem.Song>()
             ?.firstOrNull()?.track
         ?: allTracks.firstOrNull()
-    val palette = AuraTheme.glass.palette
+    val accent = AuraTheme.glass.palette.primary
 
     LazyColumn(
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = 14.dp,
             bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
+        verticalArrangement = Arrangement.spacedBy(26.dp),
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .testTag("home_screen"),
     ) {
-        // Header Greeting + Refresh / Import actions
+        // Editorial Greeting Header
         item {
             Row(
                 modifier = Modifier
@@ -136,13 +142,16 @@ fun HomeScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = greeting.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.tertiary,
+                        text = "LYVORA",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            letterSpacing = 2.6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = accent,
                     )
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Aura · $userName",
+                        text = "$greeting, $userName",
                         style = MaterialTheme.typography.displayMedium,
                         color = TextPrimary,
                         maxLines = 1,
@@ -166,14 +175,13 @@ fun HomeScreen(
             }
         }
 
-        // Hero Liquid Glass Spotlight Card
+        // Featured Spotlight Card
         if (heroTrack != null) {
             item {
                 LiquidGlassCard(
                     onClick = { onPlayTrack(heroTrack, listOf(heroTrack) + allTracks.filter { it.id != heroTrack.id }) },
                     elevated = true,
-                    shape = RoundedCornerShape(28.dp),
-                    tintColor = heroTrack.primaryColor.copy(alpha = 0.20f),
+                    shape = RoundedCornerShape(22.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
@@ -187,28 +195,23 @@ fun HomeScreen(
                     ) {
                         TrackArtwork(
                             track = heroTrack,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
-                                .size(96.dp)
-                                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(20.dp)),
+                                .size(98.dp)
+                                .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp)),
                         )
                         Spacer(Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Surface(
-                                shape = CircleShape,
-                                color = heroTrack.secondaryColor.copy(alpha = 0.22f),
-                                border = BorderStroke(0.6.dp, heroTrack.secondaryColor.copy(alpha = 0.5f)),
-                            ) {
-                                Text(
-                                    text = if (heroTrack.sourceType == com.example.data.model.AudioSourceType.STREAMING)
-                                        "YOUTUBE MUSIC"
-                                    else if (heroTrack.hasSyncedLyrics) "SYNCED LRC" else "FEATURED",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TextPrimary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = when {
+                                    heroTrack.sourceType == AudioSourceType.STREAMING -> "FEATURED STREAM"
+                                    heroTrack.hasSyncedLyrics -> "SYNCED LYRICS"
+                                    else -> "TOP PICK"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
+                                color = accent,
+                            )
+                            Spacer(Modifier.height(4.dp))
                             Text(
                                 text = heroTrack.title,
                                 style = MaterialTheme.typography.headlineMedium,
@@ -223,33 +226,45 @@ fun HomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(10.dp))
+                            Spacer(Modifier.height(12.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Surface(
                                     onClick = { onPlayTrack(heroTrack, allTracks) },
                                     shape = CircleShape,
-                                    color = Color.White,
+                                    color = TextPrimary,
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Rounded.PlayArrow, contentDescription = "Play", tint = Color(0xFF08090D), modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Rounded.PlayArrow,
+                                            contentDescription = "Play",
+                                            tint = VoidBlack,
+                                            modifier = Modifier.size(16.dp),
+                                        )
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Play", style = MaterialTheme.typography.labelLarge, color = Color(0xFF08090D))
+                                        Text("Play", style = MaterialTheme.typography.labelLarge, color = VoidBlack)
                                     }
                                 }
                                 Surface(
                                     onClick = onOpenLyricsForCurrent,
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.12f),
-                                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.2f)),
+                                    color = Color.White.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Rounded.Lyrics, contentDescription = "Lyrics", tint = TextPrimary, modifier = Modifier.size(14.dp))
+                                        Icon(
+                                            Icons.Rounded.Lyrics,
+                                            contentDescription = "Lyrics",
+                                            tint = TextPrimary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
                                         Spacer(Modifier.width(5.dp))
                                         Text("Lyrics", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                     }
@@ -261,129 +276,7 @@ fun HomeScreen(
             }
         }
 
-        // Live YouTube Music Section via InnerTubeX v0.14.0
-        item {
-            SectionHeader(
-                title = "YouTube Music",
-                actionLabel = if (remoteHomeState is UiResource.Error) "Retry" else null,
-                onAction = onRetryRemoteHome,
-            )
-        }
-
-        when (remoteHomeState) {
-            UiResource.Idle, UiResource.Loading -> {
-                item {
-                    LiquidGlassCard(
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 22.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                color = palette.tertiary,
-                                strokeWidth = 2.4.dp,
-                                modifier = Modifier.size(20.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Text(
-                                "Loading live catalog from InnerTubeX…",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                            )
-                        }
-                    }
-                }
-            }
-
-            is UiResource.Error -> {
-                item {
-                    LiquidGlassCard(
-                        shape = RoundedCornerShape(22.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.CloudOff, null, tint = palette.tertiary, modifier = Modifier.size(22.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("YouTube Music Unavailable", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                                Text(remoteHomeState.message, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
-                            }
-                            TextButton(onClick = onRetryRemoteHome) {
-                                Text("Retry", color = palette.tertiary)
-                            }
-                        }
-                    }
-                }
-            }
-
-            is UiResource.Success -> {
-                val home = remoteHomeState.data
-                if (home.chips.isNotEmpty()) {
-                    item {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            item {
-                                LiquidGlassPill(
-                                    text = "All",
-                                    selected = selectedHomeChipParams == null,
-                                    onClick = { onSelectHomeChip(null) },
-                                )
-                            }
-                            items(home.chips.take(8), key = { "chip_${it.first}" }) { (label, params) ->
-                                LiquidGlassPill(
-                                    text = label,
-                                    selected = selectedHomeChipParams == params && params != null,
-                                    onClick = { onSelectHomeChip(params) },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                items(home.sections.take(8), key = { "yt_sec_${it.title}" }) { section ->
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SectionHeader(title = section.title)
-                        val sectionSongs = section.items.filterIsInstance<RemoteCatalogItem.Song>().map { it.track }
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = 20.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(section.items, key = { "${section.title}_${it.id}" }) { item ->
-                                RemoteCatalogCard(
-                                    item = item,
-                                    onClick = {
-                                        when (item) {
-                                            is RemoteCatalogItem.Song -> onPlayTrack(item.track, sectionSongs.ifEmpty { listOf(item.track) })
-                                            is RemoteCatalogItem.AlbumSummary -> onOpenRemoteAlbum(item.id)
-                                            is RemoteCatalogItem.ArtistSummary -> onOpenRemoteArtist(item.id)
-                                            is RemoteCatalogItem.PlaylistSummary -> onOpenRemotePlaylist(item.id)
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Quick Mood / Local Actions
+        // Quick Action Row
         item {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
@@ -446,10 +339,132 @@ fun HomeScreen(
             }
         }
 
-        // Featured Local / Studio Albums
+        // Live Discover / Recommended Section via InnerTubeX
+        item {
+            SectionHeader(
+                title = "Discover",
+                actionLabel = if (remoteHomeState is UiResource.Error) "Retry" else null,
+                onAction = onRetryRemoteHome,
+            )
+        }
+
+        when (remoteHomeState) {
+            UiResource.Idle, UiResource.Loading -> {
+                item {
+                    LiquidGlassCard(
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 22.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                color = TextSecondary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                "Loading recommendations…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            is UiResource.Error -> {
+                item {
+                    LiquidGlassCard(
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.CloudOff, null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Catalog Unavailable", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                                Text(remoteHomeState.message, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            }
+                            TextButton(onClick = onRetryRemoteHome) {
+                                Text("Retry", color = accent)
+                            }
+                        }
+                    }
+                }
+            }
+
+            is UiResource.Success -> {
+                val home = remoteHomeState.data
+                if (home.chips.isNotEmpty()) {
+                    item {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item {
+                                LiquidGlassPill(
+                                    text = "All",
+                                    selected = selectedHomeChipParams == null,
+                                    onClick = { onSelectHomeChip(null) },
+                                )
+                            }
+                            items(home.chips.take(8), key = { "chip_${it.first}" }) { (label, params) ->
+                                LiquidGlassPill(
+                                    text = label,
+                                    selected = selectedHomeChipParams == params && params != null,
+                                    onClick = { onSelectHomeChip(params) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(home.sections.take(8), key = { "yt_sec_${it.title}" }) { section ->
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SectionHeader(title = section.title)
+                        val sectionSongs = section.items.filterIsInstance<RemoteCatalogItem.Song>().map { it.track }
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            items(section.items, key = { "${section.title}_${it.id}" }) { item ->
+                                RemoteCatalogCard(
+                                    item = item,
+                                    onClick = {
+                                        when (item) {
+                                            is RemoteCatalogItem.Song -> onPlayTrack(item.track, sectionSongs.ifEmpty { listOf(item.track) })
+                                            is RemoteCatalogItem.AlbumSummary -> onOpenRemoteAlbum(item.id)
+                                            is RemoteCatalogItem.ArtistSummary -> onOpenRemoteArtist(item.id)
+                                            is RemoteCatalogItem.PlaylistSummary -> onOpenRemotePlaylist(item.id)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Featured Albums
         if (albums.isNotEmpty()) {
             item {
-                SectionHeader(title = "Your Albums")
+                SectionHeader(title = "Albums")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
@@ -462,10 +477,10 @@ fun HomeScreen(
             }
         }
 
-        // Your Playlists
+        // Featured Playlists
         if (playlists.isNotEmpty()) {
             item {
-                SectionHeader(title = "Your Playlists")
+                SectionHeader(title = "Playlists")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
@@ -474,8 +489,8 @@ fun HomeScreen(
                     items(playlists, key = { it.id }) { playlist ->
                         LiquidGlassCard(
                             onClick = { onOpenPlaylist(playlist) },
-                            shape = RoundedCornerShape(22.dp),
-                            modifier = Modifier.width(210.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.width(204.dp),
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Row(
@@ -486,34 +501,51 @@ fun HomeScreen(
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(
-                                                Brush.linearGradient(
-                                                    listOf(
-                                                        palette.primary.copy(alpha = 0.55f),
-                                                        palette.secondary.copy(alpha = 0.40f),
-                                                    ),
-                                                ),
-                                            ),
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(ElevatedCharcoal)
+                                            .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = TextPrimary, modifier = Modifier.size(22.dp))
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.QueueMusic,
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(22.dp),
+                                        )
                                     }
                                     IconButton(onClick = { onPlayPlaylist(playlist, false) }) {
                                         Box(
                                             modifier = Modifier
                                                 .size(34.dp)
                                                 .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.14f)),
+                                                .background(TextPrimary),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(Icons.Rounded.PlayArrow, "Play ${playlist.name}", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                            Icon(
+                                                Icons.Rounded.PlayArrow,
+                                                contentDescription = "Play ${playlist.name}",
+                                                tint = VoidBlack,
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
                                     }
                                 }
-                                Spacer(Modifier.height(12.dp))
-                                Text(playlist.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${playlist.trackIds.size} tracks · ${playlist.description}", style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(Modifier.height(14.dp))
+                                Text(
+                                    playlist.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "${playlist.trackIds.size} tracks · ${playlist.description}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
@@ -521,10 +553,10 @@ fun HomeScreen(
             }
         }
 
-        // Popular Local Artists
+        // Artists in Library
         if (artists.isNotEmpty()) {
             item {
-                SectionHeader(title = "Artists in Library")
+                SectionHeader(title = "Artists")
                 Spacer(Modifier.height(12.dp))
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
@@ -534,28 +566,38 @@ fun HomeScreen(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .width(86.dp)
+                                .width(90.dp)
                                 .clickable { onOpenArtist(artist) },
                         ) {
                             TrackArtwork(
                                 track = artist.tracks.firstOrNull(),
                                 shape = CircleShape,
                                 modifier = Modifier
-                                    .size(76.dp)
-                                    .border(1.5.dp, Color(artist.accentPrimary).copy(alpha = 0.55f), CircleShape),
+                                    .size(82.dp)
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape),
                             )
                             Spacer(Modifier.height(8.dp))
-                            Text(artist.name, style = MaterialTheme.typography.labelLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${artist.tracks.size} tracks", style = MaterialTheme.typography.labelSmall, color = TextTertiary)
+                            Text(
+                                artist.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                "${artist.tracks.size} tracks",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextTertiary,
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Real Device / SAF Imported Tracks (only shown when present)
+        // Device & Imported Tracks
         if (allTracks.isNotEmpty()) {
-            item { SectionHeader(title = "Device & Imported Tracks") }
+            item { SectionHeader(title = "Your Tracks") }
             items(allTracks.sortedByDescending { it.dateAdded }.take(8), key = { "add_${it.id}" }) { track ->
                 TrackRowItem(
                     track = track,
@@ -585,13 +627,21 @@ fun SectionHeader(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineMedium,
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
         if (actionLabel != null && onAction != null) {
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = AuraTheme.glass.palette.tertiary,
+                color = AuraTheme.glass.palette.primary,
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .clip(CircleShape)
                     .clickable(onClick = onAction)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -607,36 +657,50 @@ fun HorizontalTrackCard(
     isPlaying: Boolean,
     onClick: () -> Unit,
 ) {
-    LiquidGlassCard(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        tintColor = if (isActive) track.primaryColor.copy(alpha = 0.22f) else null,
-        modifier = Modifier.width(148.dp),
+    val accent = AuraTheme.glass.palette.primary
+    Column(
+        modifier = Modifier
+            .width(152.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                TrackArtwork(
-                    track = track,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(128.dp),
-                )
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(8.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xCC08090D))
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                    ) {
-                        AnimatedWaveformBars(isPlaying = isPlaying, color = track.secondaryColor)
-                    }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            TrackArtwork(
+                track = track,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(152.dp)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+            )
+            if (isActive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xD909090B))
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                ) {
+                    AnimatedWaveformBars(isPlaying = isPlaying, color = accent)
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(track.title, style = MaterialTheme.typography.titleSmall, color = if (isActive) track.secondaryColor else TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            track.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = if (isActive) accent else TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            track.artist,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -646,21 +710,35 @@ fun AlbumCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LiquidGlassCard(
-        onClick = onClick,
-        shape = RoundedCornerShape(22.dp),
-        modifier = modifier.width(164.dp),
+    Column(
+        modifier = modifier
+            .width(164.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            TrackArtwork(
-                track = album.tracks.firstOrNull(),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(144.dp),
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(album.title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("${album.artist} · ${album.year}", style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        TrackArtwork(
+            track = album.tracks.firstOrNull(),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(164.dp)
+                .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp)),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            album.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            "${album.artist} · ${album.year}",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -674,79 +752,84 @@ fun TrackRowItem(
     onAddToPlaylist: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    LiquidGlassCard(
-        onClick = onClick,
-        elevated = isActive,
-        tintColor = if (isActive) track.primaryColor.copy(alpha = 0.20f) else null,
-        shape = RoundedCornerShape(18.dp),
-        modifier = modifier.fillMaxWidth(),
+    val accent = AuraTheme.glass.palette.primary
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isActive) DeepCharcoal else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(start = 6.dp, end = 0.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                TrackArtwork(
-                    track = track,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.size(50.dp),
-                )
-                if (isActive) {
-                    Box(
-                        modifier = Modifier
-                            .size(50.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0x9908090D)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AnimatedWaveformBars(isPlaying = isPlaying, color = track.secondaryColor)
-                    }
+        Box(contentAlignment = Alignment.Center) {
+            TrackArtwork(
+                track = track,
+                shape = RoundedCornerShape(9.dp),
+                modifier = Modifier
+                    .size(50.dp)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(9.dp)),
+            )
+            if (isActive) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Color(0xA6000000)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AnimatedWaveformBars(isPlaying = isPlaying, color = accent)
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                color = if (isActive) accent else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (track.hasSyncedLyrics) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lyrics,
+                        contentDescription = "Synchronized lyrics available",
+                        tint = TextTertiary,
+                        modifier = Modifier
+                            .size(12.dp)
+                            .padding(end = 3.dp),
+                    )
+                }
+                val durationPart = if (track.durationMs > 0L) " · ${formatDuration(track.durationMs)}" else ""
                 Text(
-                    text = track.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (isActive) track.secondaryColor else TextPrimary,
+                    text = "${track.artist}$durationPart",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (track.hasSyncedLyrics) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lyrics,
-                            contentDescription = "Synchronized lyrics available",
-                            tint = AuraTheme.glass.palette.tertiary.copy(alpha = 0.8f),
-                            modifier = Modifier.size(12.dp).padding(end = 3.dp),
-                        )
-                    }
-                    val durationPart = if (track.durationMs > 0L) " · ${formatDuration(track.durationMs)}" else ""
-                    Text(
-                        text = "${track.artist}$durationPart",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
-            if (onAddToPlaylist != null) {
-                IconButton(onClick = onAddToPlaylist) {
-                    Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist", tint = TextTertiary, modifier = Modifier.size(20.dp))
-                }
-            }
-            IconButton(onClick = onToggleFavorite) {
+        }
+        if (onAddToPlaylist != null) {
+            IconButton(onClick = onAddToPlaylist) {
                 Icon(
-                    imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Toggle favorite",
-                    tint = if (track.isFavorite) VelvetRose else TextTertiary,
+                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    contentDescription = "Add to playlist",
+                    tint = TextTertiary,
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+        IconButton(onClick = onToggleFavorite) {
+            Icon(
+                imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
+                contentDescription = "Toggle favorite",
+                tint = if (track.isFavorite) VelvetRose else TextTertiary,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

@@ -116,14 +116,14 @@ fun SettingsScreen(
         item {
             Text("Settings", style = MaterialTheme.typography.displayMedium, color = TextPrimary)
             Spacer(Modifier.height(4.dp))
-            Text("Customize Liquid Glass optics, audio engine, and storage.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+            Text("Personalize LYVORA appearance, audio engine, and sources.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
         }
 
-        // Theme & Glass Optics
+        // Theme & Appearance
         item {
-            SettingsSectionLabel(icon = Icons.Rounded.Palette, title = "Liquid Glass Theme")
+            SettingsSectionLabel(icon = Icons.Rounded.Palette, title = "Appearance & Accent")
             Spacer(Modifier.height(10.dp))
-            LiquidGlassCard(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+            LiquidGlassCard(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ThemePreset.entries.forEach { preset ->
                         val preview = when (preset) {
@@ -166,8 +166,8 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Glass Frosted Intensity", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
-                        Text("${(settings.glassIntensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = palette.tertiary)
+                        Text("Surface Contrast", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                        Text("${(settings.glassIntensity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = palette.primary)
                     }
                     Slider(
                         value = settings.glassIntensity,
@@ -175,7 +175,7 @@ fun SettingsScreen(
                         valueRange = 0.5f..1.4f,
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
-                            activeTrackColor = palette.tertiary,
+                            activeTrackColor = palette.primary,
                             inactiveTrackColor = Color.White.copy(alpha = 0.14f),
                         ),
                     )
@@ -363,8 +363,8 @@ fun SettingsScreen(
                     Icon(Icons.Rounded.Info, contentDescription = null, tint = palette.tertiary, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("About Aura", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
-                        Text("Version 1.0 · Liquid Glass Music Player", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        Text("About LYVORA", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        Text("Version 1.0 · Dark Premium Edition", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     }
                     Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextTertiary)
                 }

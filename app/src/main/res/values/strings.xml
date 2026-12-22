@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Aura</string>
+    <string name="app_name">LYVORA</string>
     <string name="notification_channel_playback">Music Playback</string>
     <string name="notification_channel_playback_desc">Controls for currently playing music</string>
     <string name="nav_home">Home</string>

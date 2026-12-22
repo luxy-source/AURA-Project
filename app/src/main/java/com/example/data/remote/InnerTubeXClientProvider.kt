@@ -12,6 +12,8 @@ import com.metrolist.innertubex.extraction.InnerTubeExtractor
 import com.metrolist.innertubex.extraction.TokenProvider
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.extraction.strategy.ClientHealthMonitor
+import com.example.data.remote.potoken.BotGuardRuntimeStatus
+import com.example.data.remote.potoken.PoTokenProviderTelemetry
 import com.metrolist.innertubex.extraction.strategy.PoTokenProviderKind
 import com.metrolist.innertubex.models.YouTubeLocale
 import io.ktor.client.HttpClient
@@ -74,6 +76,7 @@ data class ExtractionInitStatus(
     val tokenProviderUsesWebView: Boolean = false,
     val tokenProviderPrewarmed: Boolean = false,
     val tokenProviderPrewarmError: String? = null,
+    val poTokenTelemetry: PoTokenProviderTelemetry? = null,
     val tokenProviderStatus: String = describeTokenProvider(
         injected = tokenProviderConfigured,
         className = tokenProviderClass,
@@ -102,10 +105,30 @@ data class ExtractionInitStatus(
         else -> SubsystemHealthStatus.NOT_CONFIGURED
     }
 
-    fun poTokenHealth(): SubsystemHealthStatus = when {
-        tokenProviderConfigured && tokenProviderPrewarmError != null -> SubsystemHealthStatus.FAILED
-        tokenProviderConfigured -> SubsystemHealthStatus.READY
-        else -> SubsystemHealthStatus.NOT_CONFIGURED
+    fun poTokenHealth(): SubsystemHealthStatus {
+        if (!tokenProviderConfigured) return SubsystemHealthStatus.NOT_CONFIGURED
+        val tel = poTokenTelemetry
+        if (tel != null) {
+            return when (tel.runtimeStatus) {
+                BotGuardRuntimeStatus.READY -> SubsystemHealthStatus.READY
+                BotGuardRuntimeStatus.PREWARMING,
+                BotGuardRuntimeStatus.UNINITIALIZED,
+                -> SubsystemHealthStatus.UNAVAILABLE
+                BotGuardRuntimeStatus.CHALLENGE_FAILED,
+                BotGuardRuntimeStatus.INIT_FAILED,
+                BotGuardRuntimeStatus.WEBVIEW_ERROR,
+                BotGuardRuntimeStatus.COOLDOWN,
+                -> SubsystemHealthStatus.FAILED
+                BotGuardRuntimeStatus.SERVICE_UNAVAILABLE,
+                BotGuardRuntimeStatus.CLOSED,
+                -> SubsystemHealthStatus.UNAVAILABLE
+            }
+        }
+        return when {
+            tokenProviderPrewarmError != null -> SubsystemHealthStatus.FAILED
+            tokenProviderPrewarmed -> SubsystemHealthStatus.READY
+            else -> SubsystemHealthStatus.UNAVAILABLE
+        }
     }
 
     fun cipherSummary(): String = when {
@@ -164,6 +187,7 @@ data class ExtractionInitStatus(
             configStoreMode: String = "disabled (watch-page fallback)",
             tokenProviderPrewarmed: Boolean = false,
             tokenProviderPrewarmError: String? = null,
+            poTokenTelemetry: PoTokenProviderTelemetry? = null,
             cipherInitialized: Boolean = false,
             ejsPrewarmed: Boolean = false,
             extractorPrewarmed: Boolean = false,
@@ -179,6 +203,17 @@ data class ExtractionInitStatus(
             val configured = injected && capabilities.isNotEmpty()
             val className = tokenProvider?.let { it::class.simpleName ?: "CustomTokenProvider" }
                 ?: "UnavailableTokenProvider"
+            val baseStatus = describeTokenProvider(
+                injected = injected,
+                className = className,
+                capabilities = capabilities,
+                usesWebView = usesWebView,
+            )
+            val fullStatus = if (poTokenTelemetry != null && configured) {
+                "$baseStatus · ${poTokenTelemetry.toSanitizedSummary()}"
+            } else {
+                baseStatus
+            }
             return ExtractionInitStatus(
                 configStoreReady = configStoreReady,
                 configStoreEnabled = configStoreEnabled,
@@ -190,12 +225,8 @@ data class ExtractionInitStatus(
                 tokenProviderUsesWebView = usesWebView,
                 tokenProviderPrewarmed = tokenProviderPrewarmed,
                 tokenProviderPrewarmError = tokenProviderPrewarmError,
-                tokenProviderStatus = describeTokenProvider(
-                    injected = injected,
-                    className = className,
-                    capabilities = capabilities,
-                    usesWebView = usesWebView,
-                ),
+                poTokenTelemetry = poTokenTelemetry,
+                tokenProviderStatus = fullStatus,
                 cipherInitialized = cipherInitialized,
                 ejsPrewarmed = ejsPrewarmed,
                 extractorPrewarmed = extractorPrewarmed,
@@ -213,10 +244,10 @@ data class ExtractionInitStatus(
  * HttpClient -> InnerTube -> RemotePlayerConfigStore -> YouTubeCipherService
  * -> YtConfigParserImpl -> InnerTubeExtractor.
  *
- * Accepts an optional host-owned [TokenProvider] implementation. InnerTubeX v0.14.0 does not
- * ship a built-in BotGuard / DroidGuard / iOS attestation minting provider (`UnavailableTokenProvider`
- * is internal and used automatically when [tokenProvider] is `null`). The actual provider state
- * and declared capabilities are reported via [initStatus].
+ * Accepts an optional host-owned [TokenProvider] implementation (wired to AURA's
+ * `AndroidTokenProvider` -> `RemotePoTokenMinter` -> `:potoken` `PoTokenService` ->
+ * `BotGuardPoTokenMinter`). Actual provider state, capabilities, and sanitized runtime
+ * telemetry are reported via [initStatus].
  *
  * Security: All log messages are passed through [InnerTubeLogSanitizer] so signed stream URLs,
  * cookies, Authorization headers, personal data, and PO tokens are never written to Logcat or
@@ -225,6 +256,7 @@ data class ExtractionInitStatus(
 class InnerTubeXClientProvider(
     private val tokenProvider: TokenProvider? = null,
     private val playerConfigRepository: PlayerConfigRepository = PlayerConfigRepository.disabled(),
+    private val poTokenTelemetryProvider: (() -> PoTokenProviderTelemetry?)? = null,
 ) {
 
     companion object {
@@ -403,12 +435,25 @@ class InnerTubeXClientProvider(
     }
 
     fun refreshConfigStatus() {
+        val tel = poTokenTelemetryProvider?.invoke()
         _initStatus.update { current ->
+            val baseStatus = ExtractionInitStatus.describeTokenProvider(
+                injected = tokenProvider != null,
+                className = current.tokenProviderClass,
+                capabilities = current.tokenProviderCapabilities,
+                usesWebView = current.tokenProviderUsesWebView,
+            )
             current.copy(
                 configStoreReady = isConfigCacheReady(),
                 configStoreEnabled = playerConfigRepository.enabled,
                 configStoreEntryCount = currentConfigEntryCount(),
                 configStoreMode = describeConfigMode(),
+                poTokenTelemetry = tel,
+                tokenProviderStatus = if (tel != null && current.tokenProviderConfigured) {
+                    "$baseStatus · ${tel.toSanitizedSummary()}"
+                } else {
+                    baseStatus
+                },
             )
         }
     }
@@ -473,26 +518,7 @@ class InnerTubeXClientProvider(
                 recordDiagnosticEvent("WARN", "CipherEjs", "Cipher EJS prewarm failed/skipped: $ejsError")
             }
 
-        val provider = tokenProvider
-        if (provider != null && provider.capabilities.providers.isNotEmpty()) {
-            runCatching { provider.prewarm() }
-                .onSuccess {
-                    tokenPrewarmed = true
-                    recordDiagnosticEvent("INFO", "PoToken", "TokenProvider prewarmed (${provider::class.simpleName}).")
-                }
-                .onFailure {
-                    tokenError = InnerTubeLogSanitizer.sanitize(it.message).ifBlank { it::class.simpleName ?: "ERROR" }
-                    Log.w(TAG, "TokenProvider prewarm failed: $tokenError")
-                    recordDiagnosticEvent("WARN", "PoToken", "TokenProvider prewarm failed: $tokenError")
-                }
-        } else {
-            recordDiagnosticEvent(
-                "INFO",
-                "PoToken",
-                "No external TokenProvider configured; InnerTubeX uses internal UnavailableTokenProvider.",
-            )
-        }
-
+        // Run extractor prewarm FIRST so visitorData is populated before BotGuard PO-token prewarm.
         runCatching { extractor.prewarm() }
             .onSuccess {
                 extractorReady = true
@@ -504,12 +530,63 @@ class InnerTubeXClientProvider(
                 recordDiagnosticEvent("WARN", "ExtractorPrewarm", "InnerTubeExtractor prewarm failed/skipped: $extractorError")
             }
 
-        val visitorPresent = !innerTube.sessionSnapshot().visitorData.isNullOrBlank()
+        val currentVisitorData = innerTube.sessionSnapshot().visitorData
+        val visitorPresent = !currentVisitorData.isNullOrBlank()
         recordDiagnosticEvent(
             level = if (visitorPresent) "INFO" else "WARN",
             tag = "VisitorData",
             message = "visitorData=${if (visitorPresent) "PRESENT" else "UNAVAILABLE"} after prewarm.",
         )
+
+        val provider = tokenProvider
+        if (provider != null && provider.capabilities.providers.isNotEmpty()) {
+            val preTel = poTokenTelemetryProvider?.invoke()
+            when {
+                preTel?.runtimeStatus == BotGuardRuntimeStatus.READY -> {
+                    tokenPrewarmed = true
+                    recordDiagnosticEvent(
+                        level = "INFO",
+                        tag = "PoToken",
+                        message = "TokenProvider already warm after extractor prewarm: ${preTel.toSanitizedSummary()}",
+                    )
+                }
+                preTel != null && preTel.activeCooldownRemainingMs > 0L -> {
+                    tokenPrewarmed = false
+                    tokenError = "${preTel.lastErrorKind.code}: ${preTel.lastErrorMessage ?: "cooldown active"}"
+                    recordDiagnosticEvent(
+                        level = "WARN",
+                        tag = "PoToken",
+                        message = "Skipping redundant TokenProvider prewarm during cooldown: ${preTel.toSanitizedSummary()}",
+                    )
+                }
+                else -> {
+                    runCatching { provider.prewarm(currentVisitorData) }
+                        .onSuccess {
+                            val tel = poTokenTelemetryProvider?.invoke()
+                            tokenPrewarmed = tel?.runtimeStatus == BotGuardRuntimeStatus.READY || (tel == null)
+                            if (tel?.lastErrorMessage != null && !tokenPrewarmed) {
+                                tokenError = "${tel.lastErrorKind.code}: ${tel.lastErrorMessage}"
+                            }
+                            recordDiagnosticEvent(
+                                level = if (tokenPrewarmed) "INFO" else "WARN",
+                                tag = "PoToken",
+                                message = "TokenProvider prewarm finished (${provider::class.simpleName}): ${tel?.toSanitizedSummary() ?: "OK"}",
+                            )
+                        }
+                        .onFailure {
+                            tokenError = InnerTubeLogSanitizer.sanitize(it.message).ifBlank { it::class.simpleName ?: "ERROR" }
+                            Log.w(TAG, "TokenProvider prewarm failed: $tokenError")
+                            recordDiagnosticEvent("WARN", "PoToken", "TokenProvider prewarm failed: $tokenError")
+                        }
+                }
+            }
+        } else {
+            recordDiagnosticEvent(
+                "INFO",
+                "PoToken",
+                "No external TokenProvider configured; InnerTubeX uses internal UnavailableTokenProvider.",
+            )
+        }
 
         val status = ExtractionInitStatus.fromProvider(
             tokenProvider = tokenProvider,
@@ -519,6 +596,7 @@ class InnerTubeXClientProvider(
             configStoreMode = describeConfigMode(),
             tokenProviderPrewarmed = tokenPrewarmed,
             tokenProviderPrewarmError = tokenError,
+            poTokenTelemetry = poTokenTelemetryProvider?.invoke(),
             cipherInitialized = cipherReady,
             ejsPrewarmed = ejsReady,
             extractorPrewarmed = extractorReady,

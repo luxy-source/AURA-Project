@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,18 +60,18 @@ import com.example.data.remote.UiResource
 import com.example.ui.components.AmbientGlowBackground
 import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.GlassIconButton
-import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.formatDuration
 import com.example.ui.theme.AuraTheme
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.VoidBlack
 
 @Composable
 fun RemoteArtworkImage(
     url: String?,
     contentDescription: String,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
     modifier: Modifier = Modifier,
 ) {
     AsyncImage(
@@ -105,7 +106,7 @@ fun RemoteAlbumDetailOverlay(
     AmbientGlowBackground(
         accentPrimary = glowA,
         accentSecondary = glowB,
-        intensity = 0.58f,
+        intensity = 0.36f,
         modifier = Modifier.testTag("remote_album_detail"),
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -113,7 +114,7 @@ fun RemoteAlbumDetailOverlay(
                 GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             }
             when (resource) {
-                UiResource.Idle, UiResource.Loading -> RemoteLoadingView("Loading album...")
+                UiResource.Idle, UiResource.Loading -> RemoteLoadingView("Loading album…")
                 is UiResource.Error -> GlassEmptyState(
                     icon = Icons.Rounded.CloudOff,
                     title = "Couldn't load album",
@@ -126,23 +127,23 @@ fun RemoteAlbumDetailOverlay(
                     val totalMs = album.tracks.sumOf { it.durationMs }
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         item {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 RemoteArtworkImage(
                                     url = album.thumbnailUrl,
                                     contentDescription = album.title,
-                                    shape = RoundedCornerShape(28.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier
-                                        .size(192.dp)
-                                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(28.dp)),
+                                        .size(216.dp)
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
                                 )
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(18.dp))
                                 Text(
                                     album.title,
                                     style = MaterialTheme.typography.displayMedium,
@@ -171,11 +172,12 @@ fun RemoteAlbumDetailOverlay(
                                         textAlign = TextAlign.Center,
                                     )
                                 }
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(18.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Button(
                                         onClick = { album.tracks.firstOrNull()?.let { onPlayTrack(it, album.tracks) } },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF08090D)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = VoidBlack),
+                                        shape = CircleShape,
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -189,11 +191,11 @@ fun RemoteAlbumDetailOverlay(
                                             }
                                         },
                                         shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.12f),
-                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                                        color = Color.White.copy(alpha = 0.08f),
+                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Icon(Icons.Rounded.Shuffle, null, tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -202,6 +204,7 @@ fun RemoteAlbumDetailOverlay(
                                         }
                                     }
                                 }
+                                Spacer(Modifier.height(10.dp))
                             }
                         }
                         items(album.tracks, key = { "yt_alb_${it.id}" }) { track ->
@@ -241,7 +244,7 @@ fun RemotePlaylistDetailOverlay(
     AmbientGlowBackground(
         accentPrimary = glowA,
         accentSecondary = glowB,
-        intensity = 0.56f,
+        intensity = 0.36f,
         modifier = Modifier.testTag("remote_playlist_detail"),
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -249,7 +252,7 @@ fun RemotePlaylistDetailOverlay(
                 GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             }
             when (resource) {
-                UiResource.Idle, UiResource.Loading -> RemoteLoadingView("Loading playlist...")
+                UiResource.Idle, UiResource.Loading -> RemoteLoadingView("Loading playlist…")
                 is UiResource.Error -> GlassEmptyState(
                     icon = Icons.Rounded.CloudOff,
                     title = "Couldn't load playlist",
@@ -261,23 +264,23 @@ fun RemotePlaylistDetailOverlay(
                     val pl = resource.data
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         item {
                             Column(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 RemoteArtworkImage(
                                     url = pl.thumbnailUrl,
                                     contentDescription = pl.title,
-                                    shape = RoundedCornerShape(28.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier
-                                        .size(188.dp)
-                                        .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(28.dp)),
+                                        .size(216.dp)
+                                        .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
                                 )
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(18.dp))
                                 Text(pl.title, style = MaterialTheme.typography.displayMedium, color = TextPrimary, textAlign = TextAlign.Center)
                                 Spacer(Modifier.height(4.dp))
                                 Text(
@@ -296,11 +299,12 @@ fun RemotePlaylistDetailOverlay(
                                         textAlign = TextAlign.Center,
                                     )
                                 }
-                                Spacer(Modifier.height(16.dp))
+                                Spacer(Modifier.height(18.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Button(
                                         onClick = { pl.tracks.firstOrNull()?.let { onPlayTrack(it, pl.tracks) } },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF08090D)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = VoidBlack),
+                                        shape = CircleShape,
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -314,11 +318,11 @@ fun RemotePlaylistDetailOverlay(
                                             }
                                         },
                                         shape = CircleShape,
-                                        color = Color.White.copy(alpha = 0.12f),
-                                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.22f)),
+                                        color = Color.White.copy(alpha = 0.08f),
+                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Icon(Icons.Rounded.Shuffle, null, tint = TextPrimary, modifier = Modifier.size(18.dp))
@@ -327,6 +331,7 @@ fun RemotePlaylistDetailOverlay(
                                         }
                                     }
                                 }
+                                Spacer(Modifier.height(10.dp))
                             }
                         }
                         items(pl.tracks, key = { "yt_pl_${it.id}" }) { track ->
@@ -367,7 +372,7 @@ fun RemoteArtistDetailOverlay(
     AmbientGlowBackground(
         accentPrimary = glowA,
         accentSecondary = AuraTheme.glass.palette.glowSecondary,
-        intensity = 0.56f,
+        intensity = 0.36f,
         modifier = Modifier.testTag("remote_artist_detail"),
     ) {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
@@ -375,7 +380,7 @@ fun RemoteArtistDetailOverlay(
                 GlassIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
             }
             when (resource) {
-                UiResource.Idle, UiResource.Loading -> RemoteLoadingView("Loading artist...")
+                UiResource.Idle, UiResource.Loading -> RemoteLoadingView("Loading artist…")
                 is UiResource.Error -> GlassEmptyState(
                     icon = Icons.Rounded.CloudOff,
                     title = "Couldn't load artist",
@@ -387,7 +392,7 @@ fun RemoteArtistDetailOverlay(
                     val artist = resource.data
                     LazyColumn(
                         contentPadding = PaddingValues(bottom = bottomPadding.calculateBottomPadding() + 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         item {
@@ -400,10 +405,10 @@ fun RemoteArtistDetailOverlay(
                                     contentDescription = artist.name,
                                     shape = CircleShape,
                                     modifier = Modifier
-                                        .size(152.dp)
-                                        .border(2.dp, Color(artist.accentPrimary).copy(alpha = 0.65f), CircleShape),
+                                        .size(164.dp)
+                                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape),
                                 )
-                                Spacer(Modifier.height(14.dp))
+                                Spacer(Modifier.height(16.dp))
                                 Text(artist.name, style = MaterialTheme.typography.displayMedium, color = TextPrimary, textAlign = TextAlign.Center)
                                 artist.subscriberCountText?.let {
                                     Text(it, style = MaterialTheme.typography.labelMedium, color = TextSecondary)
@@ -420,10 +425,11 @@ fun RemoteArtistDetailOverlay(
                                     )
                                 }
                                 if (artist.topTracks.isNotEmpty()) {
-                                    Spacer(Modifier.height(14.dp))
+                                    Spacer(Modifier.height(16.dp))
                                     Button(
                                         onClick = { onPlayTrack(artist.topTracks.first(), artist.topTracks) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF08090D)),
+                                        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = VoidBlack),
+                                        shape = CircleShape,
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
@@ -456,7 +462,7 @@ fun RemoteArtistDetailOverlay(
                                     Spacer(Modifier.height(10.dp))
                                     LazyRow(
                                         contentPadding = PaddingValues(horizontal = 20.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                                     ) {
                                         items(section.items, key = { "${section.title}_${it.id}" }) { item ->
                                             RemoteCatalogCard(
@@ -488,45 +494,47 @@ fun RemoteCatalogCard(
     modifier: Modifier = Modifier,
 ) {
     val isArtist = item is RemoteCatalogItem.ArtistSummary
-    LiquidGlassCard(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        modifier = modifier.width(154.dp),
+    Column(
+        modifier = modifier
+            .width(if (isArtist) 128.dp else 156.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            horizontalAlignment = if (isArtist) Alignment.CenterHorizontally else Alignment.Start,
-        ) {
-            RemoteArtworkImage(
-                url = item.thumbnailUrl,
-                contentDescription = item.title,
-                shape = if (isArtist) CircleShape else RoundedCornerShape(14.dp),
-                modifier = if (isArtist) {
-                    Modifier.size(116.dp).border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-                } else {
-                    Modifier.fillMaxWidth().height(134.dp)
-                },
-            )
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                text = item.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        RemoteArtworkImage(
+            url = item.thumbnailUrl,
+            contentDescription = item.title,
+            shape = if (isArtist) CircleShape else RoundedCornerShape(14.dp),
+            modifier = if (isArtist) {
+                Modifier
+                    .size(124.dp)
+                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .height(156.dp)
+                    .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(14.dp))
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = item.title,
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            text = item.subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (isArtist) TextAlign.Center else TextAlign.Start,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -541,9 +549,9 @@ fun RemoteLoadingView(message: String, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
     ) {
         CircularProgressIndicator(
-            color = AuraTheme.glass.palette.tertiary,
-            strokeWidth = 2.8.dp,
-            modifier = Modifier.size(34.dp),
+            color = TextSecondary,
+            strokeWidth = 2.4.dp,
+            modifier = Modifier.size(30.dp),
         )
         Spacer(Modifier.height(14.dp))
         Text(

@@ -2,13 +2,8 @@ package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,7 +12,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,6 +60,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,30 +71,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.lyrics.LrcParser
 import com.example.data.model.AudioQuality
 import com.example.data.model.LyricsData
 import com.example.data.model.RepeatMode as PlayerRepeatMode
 import com.example.data.model.SleepTimerOption
 import com.example.data.model.Track
 import com.example.playback.PlaybackUiState
+import com.example.ui.theme.AuraTheme
 import com.example.ui.theme.DeepCharcoal
-import com.example.ui.theme.SubtleCyan
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
 import com.example.ui.theme.VelvetRose
+import com.example.ui.theme.VoidBlack
 
 @Composable
 fun FullScreenPlayerSheet(
@@ -136,13 +131,14 @@ fun FullScreenPlayerSheet(
 
     BackHandler { onCollapse() }
 
-    val accentA = track.primaryColor
-    val accentB = track.secondaryColor
+    val themeAccent = AuraTheme.glass.palette.primary
+    val artworkTintA = track.primaryColor
+    val artworkTintB = track.secondaryColor
 
     AmbientGlowBackground(
-        accentPrimary = accentA,
-        accentSecondary = accentB,
-        intensity = 0.72f,
+        accentPrimary = artworkTintA,
+        accentSecondary = artworkTintB,
+        intensity = 0.42f,
         animated = playbackState.isPlaying,
         modifier = modifier.testTag("full_screen_player"),
     ) {
@@ -155,11 +151,21 @@ fun FullScreenPlayerSheet(
                 .align(Alignment.Center),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Subtle Apple Music-style grabber bar
+            Spacer(Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .width(38.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.24f)),
+            )
+
             // Top Header Bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -171,26 +177,24 @@ fun FullScreenPlayerSheet(
                     modifier = Modifier.testTag("player_collapse_button"),
                 )
 
-                // Artwork | Lyrics Liquid Glass Segmented Switch
+                // Restrained Artwork | Lyrics Segmented Control
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .border(0.6.dp, Color.White.copy(alpha = 0.12f), CircleShape)
                         .padding(3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PlayerModePill(
-                        label = "Artwork",
+                        label = "Playing",
                         selected = !showLyrics,
-                        accent = accentA,
                         onClick = { onToggleShowLyrics(false) },
                         testTag = "player_tab_artwork",
                     )
                     PlayerModePill(
                         label = "Lyrics",
                         selected = showLyrics,
-                        accent = accentB,
                         onClick = { onToggleShowLyrics(true) },
                         testTag = "player_tab_lyrics",
                     )
@@ -206,7 +210,7 @@ fun FullScreenPlayerSheet(
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false },
-                        containerColor = DeepCharcoal.copy(alpha = 0.96f),
+                        containerColor = DeepCharcoal,
                     ) {
                         DropdownMenuItem(
                             text = { Text("Add to playlist", color = TextPrimary) },
@@ -252,7 +256,7 @@ fun FullScreenPlayerSheet(
                 }
             }
 
-            // Center Area: Artwork Showcase OR Real-Time Synchronized Lyrics View
+            // Centerpiece: Large Editorial Artwork OR Full Synchronized Lyrics
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -261,14 +265,14 @@ fun FullScreenPlayerSheet(
                 AnimatedContent(
                     targetState = showLyrics,
                     transitionSpec = {
-                        (fadeIn(tween(260)) + scaleIn(initialScale = 0.96f)) togetherWith
-                            (fadeOut(tween(220)) + scaleOut(targetScale = 0.96f))
+                        (fadeIn(tween(240)) + scaleIn(initialScale = 0.97f)) togetherWith
+                            (fadeOut(tween(190)) + scaleOut(targetScale = 0.97f))
                     },
                     label = "playerCenterMode",
                 ) { lyricsVisible ->
                     if (lyricsVisible) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Compact header strip in lyrics view
+                            // Compact track header inside Lyrics view
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -277,10 +281,10 @@ fun FullScreenPlayerSheet(
                             ) {
                                 TrackArtwork(
                                     track = track,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier
                                         .size(46.dp)
-                                        .border(0.8.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(12.dp)),
+                                        .border(0.5.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
                                 )
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
@@ -318,8 +322,8 @@ fun FullScreenPlayerSheet(
                                 positionMs = playbackState.positionMs,
                                 durationMs = playbackState.durationMs,
                                 autoScrollEnabled = autoScrollLyrics,
-                                accentPrimary = accentA,
-                                accentSecondary = accentB,
+                                accentPrimary = themeAccent,
+                                accentSecondary = TextPrimary,
                                 onSeekTo = onSeekTo,
                                 onImportLrc = onImportLyrics,
                                 onEditLyrics = onEditLyrics,
@@ -327,103 +331,52 @@ fun FullScreenPlayerSheet(
                             )
                         }
                     } else {
-                        // Artwork Mode with Animated Rotating Halo & Breathing Scale
+                        // Apple Music-inspired prominent rounded-square artwork with gentle play/pause scale
                         val artScale by animateFloatAsState(
-                            targetValue = if (playbackState.isPlaying) 1.0f else 0.90f,
-                            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow),
+                            targetValue = if (playbackState.isPlaying) 1.0f else 0.89f,
+                            animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessLow),
                             label = "artScale",
                         )
-                        val spinAngle = if (playbackState.isPlaying) {
-                            val inf = rememberInfiniteTransition(label = "vinylSpin")
-                            val deg by inf.animateFloat(
-                                initialValue = 0f,
-                                targetValue = 360f,
-                                animationSpec = infiniteRepeatable(tween(26_000, easing = LinearEasing), RepeatMode.Restart),
-                                label = "spinDeg",
-                            )
-                            deg
-                        } else {
-                            0f
-                        }
 
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 28.dp),
+                                .padding(horizontal = 26.dp),
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(0.86f)
+                                    .fillMaxWidth(0.94f)
                                     .aspectRatio(1f)
-                                    .scale(artScale),
-                                contentAlignment = Alignment.Center,
+                                    .scale(artScale)
+                                    .shadow(
+                                        elevation = if (playbackState.isPlaying) 32.dp else 14.dp,
+                                        shape = RoundedCornerShape(22.dp),
+                                        ambientColor = Color.Black.copy(alpha = 0.85f),
+                                        spotColor = artworkTintA.copy(alpha = 0.35f),
+                                    )
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .border(
+                                        0.6.dp,
+                                        Color.White.copy(alpha = 0.14f),
+                                        RoundedCornerShape(22.dp),
+                                    )
+                                    .clickable { onToggleShowLyrics(true) },
                             ) {
-                                // Subtle rotating refraction aura ring
-                                Canvas(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .rotate(spinAngle),
-                                ) {
-                                    val r = size.minDimension / 2f
-                                    drawCircle(
-                                        brush = Brush.sweepGradient(
-                                            listOf(
-                                                accentA.copy(alpha = 0.55f),
-                                                Color.Transparent,
-                                                accentB.copy(alpha = 0.50f),
-                                                Color.Transparent,
-                                                accentA.copy(alpha = 0.55f),
-                                            ),
-                                        ),
-                                        radius = r,
-                                        style = Stroke(width = 3.dp.toPx()),
-                                    )
-                                    drawCircle(
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        radius = r * 0.93f,
-                                        style = Stroke(width = 0.8.dp.toPx()),
-                                    )
-                                }
-
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize(0.88f)
-                                        .shadow(
-                                            elevation = 36.dp,
-                                            shape = RoundedCornerShape(32.dp),
-                                            ambientColor = accentA.copy(alpha = 0.65f),
-                                            spotColor = accentB.copy(alpha = 0.55f),
-                                        )
-                                        .clip(RoundedCornerShape(32.dp))
-                                        .border(
-                                            1.2.dp,
-                                            Brush.linearGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.42f),
-                                                    Color.White.copy(alpha = 0.08f),
-                                                    accentB.copy(alpha = 0.35f),
-                                                ),
-                                            ),
-                                            RoundedCornerShape(32.dp),
-                                        )
-                                        .clickable { onToggleShowLyrics(true) },
-                                ) {
-                                    TrackArtwork(
-                                        track = track,
-                                        shape = RoundedCornerShape(32.dp),
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
+                                TrackArtwork(
+                                    track = track,
+                                    shape = RoundedCornerShape(22.dp),
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
 
-                            Spacer(Modifier.height(14.dp))
+                            Spacer(Modifier.height(18.dp))
 
-                            // Live single-line synced lyrics preview pill
+                            // Real active lyric line preview when synced lyrics are present
                             val activeLyricPreview = remember(lyricsData, playbackState.positionMs) {
                                 if (lyricsData?.isSynchronized == true) {
-                                    val idx = com.example.data.lyrics.LrcParser.findActiveLineIndex(
+                                    val idx = LrcParser.findActiveLineIndex(
                                         lyricsData.lines,
                                         playbackState.positionMs,
                                     )
@@ -436,24 +389,25 @@ fun FullScreenPlayerSheet(
                                 Surface(
                                     onClick = { onToggleShowLyrics(true) },
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.07f),
-                                    border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f)),
+                                    color = Color.White.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f)),
+                                    modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Lyrics,
                                             contentDescription = null,
-                                            tint = accentB,
+                                            tint = TextSecondary,
                                             modifier = Modifier.size(13.dp),
                                         )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             text = activeLyricPreview,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = TextPrimary.copy(alpha = 0.9f),
+                                            color = TextPrimary.copy(alpha = 0.92f),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -465,12 +419,12 @@ fun FullScreenPlayerSheet(
                 }
             }
 
-            // Bottom Persistent Player Controls (kept crisp & reachable in both Artwork and Lyrics modes)
+            // Bottom Controls Section
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
             ) {
                 if (!showLyrics) {
                     Row(
@@ -480,15 +434,20 @@ fun FullScreenPlayerSheet(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = track.title,
-                                style = MaterialTheme.typography.headlineLarge,
+                                style = MaterialTheme.typography.headlineLarge.copy(
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
                                 color = TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(2.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
-                                text = "${track.artist} · ${track.album}",
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = track.artist,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Normal,
+                                ),
                                 color = TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -505,14 +464,14 @@ fun FullScreenPlayerSheet(
                                 imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Outlined.FavoriteBorder,
                                 contentDescription = "Toggle favorite",
                                 tint = if (track.isFavorite) VelvetRose else TextSecondary,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier.size(25.dp),
                             )
                         }
                     }
                     Spacer(Modifier.height(10.dp))
                 }
 
-                // Seek Bar
+                // Refined Scrub Bar
                 var isDragging by remember { mutableStateOf(false) }
                 var dragValue by remember { mutableFloatStateOf(0f) }
                 val duration = playbackState.durationMs.coerceAtLeast(1L)
@@ -530,9 +489,9 @@ fun FullScreenPlayerSheet(
                         isDragging = false
                     },
                     colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = accentB,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.16f),
+                        thumbColor = TextPrimary,
+                        activeTrackColor = TextPrimary,
+                        inactiveTrackColor = Color.White.copy(alpha = 0.20f),
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -559,8 +518,8 @@ fun FullScreenPlayerSheet(
                     var isErrorExpanded by remember(playbackState.errorMessage) { mutableStateOf(false) }
                     Spacer(Modifier.height(8.dp))
                     LiquidGlassCard(
-                        shape = RoundedCornerShape(16.dp),
-                        tintColor = VelvetRose.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(14.dp),
+                        tintColor = Color(0xCC221216),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("player_error_card"),
@@ -597,32 +556,32 @@ fun FullScreenPlayerSheet(
                             Column(horizontalAlignment = Alignment.End) {
                                 Row {
                                     if (playbackState.errorStage == "Authentication Required" && !isYouTubeSignedIn) {
-                                        androidx.compose.material3.TextButton(
+                                        TextButton(
                                             onClick = onOpenYouTubeSignIn,
                                             modifier = Modifier.testTag("player_error_signin_button"),
                                         ) {
-                                            Text("Sign In", color = SubtleCyan, style = MaterialTheme.typography.labelLarge)
+                                            Text("Sign In", color = TextPrimary, style = MaterialTheme.typography.labelLarge)
                                         }
                                     }
-                                    androidx.compose.material3.TextButton(
+                                    TextButton(
                                         onClick = onRetry,
                                         modifier = Modifier.testTag("player_error_retry_button"),
                                     ) {
-                                        Text("Retry", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                        Text("Retry", color = TextPrimary, style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
                                 Row {
-                                    androidx.compose.material3.TextButton(
+                                    TextButton(
                                         onClick = onOpenDiagnostics,
                                         modifier = Modifier.testTag("player_error_debug_button"),
                                     ) {
-                                        Text("Debug", color = SubtleCyan, style = MaterialTheme.typography.labelMedium)
+                                        Text("Debug", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
                                     }
-                                    androidx.compose.material3.TextButton(
+                                    TextButton(
                                         onClick = onDismissError,
                                         modifier = Modifier.testTag("player_error_hide_button"),
                                     ) {
-                                        Text("Hide", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                                        Text("Hide", color = TextTertiary, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -630,7 +589,7 @@ fun FullScreenPlayerSheet(
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
 
                 // Main Transport Row
                 Row(
@@ -648,8 +607,8 @@ fun FullScreenPlayerSheet(
                         Icon(
                             imageVector = Icons.Rounded.Shuffle,
                             contentDescription = "Toggle shuffle",
-                            tint = if (playbackState.shuffleEnabled) accentB else TextTertiary,
-                            modifier = Modifier.size(23.dp),
+                            tint = if (playbackState.shuffleEnabled) themeAccent else TextTertiary,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
 
@@ -664,26 +623,22 @@ fun FullScreenPlayerSheet(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = "Previous track",
                             tint = TextPrimary,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(38.dp),
                         )
                     }
 
-                    // Primary luminous play/pause button
+                    // Primary crisp circular Play / Pause button
                     Box(
                         modifier = Modifier
-                            .size(72.dp)
+                            .size(70.dp)
                             .shadow(
-                                elevation = 24.dp,
+                                elevation = 18.dp,
                                 shape = CircleShape,
-                                ambientColor = accentA.copy(alpha = 0.7f),
-                                spotColor = accentB.copy(alpha = 0.6f),
+                                ambientColor = Color.Black.copy(alpha = 0.7f),
+                                spotColor = Color.Black.copy(alpha = 0.55f),
                             )
                             .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color.White, Color(0xFFE9EEFF)),
-                                ),
-                            )
+                            .background(TextPrimary)
                             .testTag("player_play_pause_button")
                             .clickable {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -693,16 +648,16 @@ fun FullScreenPlayerSheet(
                     ) {
                         if (playbackState.isBuffering || playbackState.isResolvingStream) {
                             CircularProgressIndicator(
-                                color = Color(0xFF08090D),
-                                strokeWidth = 2.5.dp,
+                                color = VoidBlack,
+                                strokeWidth = 2.6.dp,
                                 modifier = Modifier.size(28.dp),
                             )
                         } else {
                             Icon(
                                 imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                tint = Color(0xFF08090D),
-                                modifier = Modifier.size(38.dp),
+                                tint = VoidBlack,
+                                modifier = Modifier.size(40.dp),
                             )
                         }
                     }
@@ -718,7 +673,7 @@ fun FullScreenPlayerSheet(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next track",
                             tint = TextPrimary,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(38.dp),
                         )
                     }
 
@@ -736,15 +691,15 @@ fun FullScreenPlayerSheet(
                                 Icons.Rounded.Repeat
                             },
                             contentDescription = "Cycle repeat mode",
-                            tint = if (playbackState.repeatMode != PlayerRepeatMode.OFF) accentB else TextTertiary,
-                            modifier = Modifier.size(23.dp),
+                            tint = if (playbackState.repeatMode != PlayerRepeatMode.OFF) themeAccent else TextTertiary,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
-                // Bottom Utility Bar: Quality badge · Equalizer · Sleep Timer · Queue
+                // Bottom Utility Row: EQ · Stream Quality Pill · Sleep Timer · Queue
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -765,11 +720,11 @@ fun FullScreenPlayerSheet(
                     Surface(
                         shape = CircleShape,
                         color = Color.White.copy(alpha = 0.08f),
-                        border = BorderStroke(0.7.dp, Color.White.copy(alpha = 0.14f)),
+                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.11f)),
                     ) {
                         Text(
                             text = when {
-                                playbackState.isResolvingStream -> "RESOLVING STREAM…"
+                                playbackState.isResolvingStream -> "RESOLVING…"
                                 playbackState.sleepTimerOption != SleepTimerOption.OFF ->
                                     "Sleep · ${
                                         if (playbackState.sleepTimerRemainingMs > 0L)
@@ -777,7 +732,7 @@ fun FullScreenPlayerSheet(
                                         else "End of track"
                                     }"
                                 !playbackState.activeStreamBadge.isNullOrBlank() ->
-                                    "YT MUSIC · ${playbackState.activeStreamBadge}"
+                                    playbackState.activeStreamBadge
                                 else -> audioQuality.bitrateBadge
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -794,7 +749,7 @@ fun FullScreenPlayerSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Bedtime,
                                 contentDescription = "Open sleep timer",
-                                tint = if (playbackState.sleepTimerOption != SleepTimerOption.OFF) accentB else TextSecondary,
+                                tint = if (playbackState.sleepTimerOption != SleepTimerOption.OFF) themeAccent else TextSecondary,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -820,21 +775,17 @@ fun FullScreenPlayerSheet(
 private fun PlayerModePill(
     label: String,
     selected: Boolean,
-    accent: Color,
     onClick: () -> Unit,
     testTag: String,
 ) {
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .testTag(testTag)
             .clip(CircleShape)
-            .background(if (selected) accent.copy(alpha = 0.34f) else Color.Transparent)
-            .then(
-                if (selected) Modifier.border(0.7.dp, Color.White.copy(alpha = 0.25f), CircleShape)
-                else Modifier,
-            )
+            .background(if (selected) Color.White.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(

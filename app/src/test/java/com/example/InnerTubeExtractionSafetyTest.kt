@@ -28,6 +28,30 @@ class InnerTubeExtractionSafetyTest {
         assertFalse(cleaned.contains("VERYSECRET"))
         assertFalse(cleaned.contains("VISIT123"))
         assertTrue(cleaned.contains("[REDACTED]"))
+        // 16. BOTGUARD_RUNTIME_UNAVAILABLE
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.BOTGUARD_RUNTIME_UNAVAILABLE,
+            AudioStreamResolver.classifyThrowableCategory(
+                com.example.data.remote.potoken.BotGuardInitException(
+                    message = "BotGuard JS runtime unavailable",
+                    errorKind = com.example.data.remote.potoken.PoTokenErrorKind.BOTGUARD_RUNTIME_UNAVAILABLE,
+                ),
+                "BotGuard JS runtime unavailable",
+                tokenProviderConfigured = true,
+            ),
+        )
+        // 17. JS_BRIDGE_UNAVAILABLE
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.JS_BRIDGE_UNAVAILABLE,
+            AudioStreamResolver.classifyThrowableCategory(
+                com.example.data.remote.potoken.BotGuardInitException(
+                    message = "JS bridge AuraPoTokenBridge unavailable",
+                    errorKind = com.example.data.remote.potoken.PoTokenErrorKind.JS_BRIDGE_UNAVAILABLE,
+                ),
+                "JS bridge AuraPoTokenBridge unavailable",
+                tokenProviderConfigured = true,
+            ),
+        )
     }
 
     @Test
@@ -343,9 +367,9 @@ class InnerTubeExtractionSafetyTest {
     }
 
     @Test
-    fun classifyErrorCategory_coversAllThirteenCategories() {
+    fun classifyErrorCategory_coversAllFifteenCategories() {
         val c = com.example.data.remote.StreamErrorCategory.entries
-        assertEquals(13, c.size)
+        assertEquals(17, c.size)
 
         // 1. AUTHENTICATION_REQUIRED
         assertEquals(
@@ -464,6 +488,25 @@ class InnerTubeExtractionSafetyTest {
                 StreamResolveException.Reason.UNKNOWN,
                 listOf("unexpected mystery state"),
                 "mystery",
+            ),
+        )
+        // 14. BOTGUARD_INIT_FAILURE
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.BOTGUARD_INIT_FAILURE,
+            AudioStreamResolver.classifyThrowableCategory(
+                com.example.data.remote.potoken.BotGuardInitException("po_token.html missing"),
+                "po_token.html missing",
+                tokenProviderConfigured = true,
+            ),
+        )
+        // 15. BOTGUARD_CHALLENGE_FAILURE
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE,
+            AudioStreamResolver.classifyErrorCategory(
+                StreamResolveException.Reason.UNAVAILABLE,
+                listOf("GenerateIT integrity response invalid"),
+                null,
+                tokenProviderConfigured = true,
             ),
         )
     }
@@ -591,5 +634,78 @@ class InnerTubeExtractionSafetyTest {
         assertTrue(report.contains("Playback Engine"))
         assertTrue(report.contains("VISIONOS_SABR"))
         assertFalse(report.contains("SUPER_SECRET_VALUE"))
+    }
+
+    @Test
+    fun classifyErrorCategory_ignoresInnerTubeXCipherMetadataWhenAuthOrPoTokenFails() {
+        val authNotCipher = AudioStreamResolver.classifyErrorCategory(
+            reason = StreamResolveException.Reason.UNAVAILABLE,
+            attemptOutcomes = listOf(
+                "VISIONOS_SABR(UNPLAYABLE; adaptive_cipher=0,progressive_cipher=0)",
+                "WEB_REMIX(LOGIN_REQUIRED; cipherOnly=true)",
+                "IOS_PRODUCER(LOGIN_REQUIRED)",
+            ),
+            message = "Player request failed",
+            tokenProviderConfigured = true,
+        )
+        assertEquals(com.example.data.remote.StreamErrorCategory.AUTHENTICATION_REQUIRED, authNotCipher)
+
+        val poTokenNotCipher = AudioStreamResolver.classifyErrorCategory(
+            reason = StreamResolveException.Reason.UNAVAILABLE,
+            attemptOutcomes = listOf(
+                "WEB_REMIX(po_token_unavailable; adaptive_cipher=1,progressive_cipher=0)",
+                "WEB(tokenUnavailable)",
+            ),
+            message = "All clients failed",
+            tokenProviderConfigured = true,
+            poTokenTelemetry = com.example.data.remote.potoken.PoTokenProviderTelemetry(
+                runtimeStatus = com.example.data.remote.potoken.BotGuardRuntimeStatus.SERVICE_UNAVAILABLE,
+                lastErrorKind = com.example.data.remote.potoken.PoTokenErrorKind.TIMEOUT,
+            ),
+        )
+        assertEquals(com.example.data.remote.StreamErrorCategory.PO_TOKEN_UNAVAILABLE, poTokenNotCipher)
+
+        val stagePoToken = AudioStreamResolver.classifyFailureStage(
+            reason = StreamResolveException.Reason.UNAVAILABLE,
+            attemptOutcomes = listOf(
+                "WEB_REMIX(po_token_unavailable; adaptive_cipher=1)",
+                "WEB(tokenUnavailable)",
+            ),
+            message = null,
+        )
+        assertEquals(StreamFailureStage.PO_TOKEN_OR_ATTESTATION, stagePoToken)
+    }
+
+    @Test
+    fun classifyThrowableCategory_mapsPoTokenTimeoutsByStageNotNetworkOrCipher() {
+        val vmTimeout = com.example.data.remote.potoken.PoTokenServiceException(
+            kind = com.example.data.remote.potoken.PoTokenErrorKind.TIMEOUT,
+            message = "PoTokenService timed out after 45s during BOTGUARD_VM_INIT",
+            stage = com.example.data.remote.potoken.PoTokenStage.BOTGUARD_VM_INIT,
+        )
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.BOTGUARD_INIT_FAILURE,
+            AudioStreamResolver.classifyThrowableCategory(vmTimeout, vmTimeout.message!!, true),
+        )
+
+        val snapshotTimeout = com.example.data.remote.potoken.PoTokenServiceException(
+            kind = com.example.data.remote.potoken.PoTokenErrorKind.TIMEOUT,
+            message = "PoTokenService timed out after 45s during BOTGUARD_SNAPSHOT",
+            stage = com.example.data.remote.potoken.PoTokenStage.BOTGUARD_SNAPSHOT,
+        )
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.BOTGUARD_CHALLENGE_FAILURE,
+            AudioStreamResolver.classifyThrowableCategory(snapshotTimeout, snapshotTimeout.message!!, true),
+        )
+
+        val ipcTimeout = com.example.data.remote.potoken.PoTokenServiceException(
+            kind = com.example.data.remote.potoken.PoTokenErrorKind.TIMEOUT,
+            message = "PoTokenService timed out after 45s during IPC_SEND",
+            stage = com.example.data.remote.potoken.PoTokenStage.IPC_SEND,
+        )
+        assertEquals(
+            com.example.data.remote.StreamErrorCategory.PO_TOKEN_UNAVAILABLE,
+            AudioStreamResolver.classifyThrowableCategory(ipcTimeout, ipcTimeout.message!!, true),
+        )
     }
 }

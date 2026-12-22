@@ -54,7 +54,7 @@ object ExtractionDiagnosticsFormatter {
         playbackEngineHealth: SubsystemHealthStatus = SubsystemHealthStatus.UNAVAILABLE,
         lastPlaybackErrorCode: String? = null,
     ): String = buildString {
-        appendLine("=== AURA PLAYBACK DIAGNOSTICS (SANITIZED) ===")
+        appendLine("=== LYVORA PLAYBACK DIAGNOSTICS (SANITIZED) ===")
         appendLine("Generated: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())}")
         appendLine()
         appendLine("[PIPELINE & SECURITY STATUS]")
@@ -78,6 +78,18 @@ object ExtractionDiagnosticsFormatter {
         appendLine("Visitor Data            : [${visitorHealth.label}] ${if (sessionStatus.hasVisitorData) "PRESENT" else "UNAVAILABLE"}")
         appendLine("PO Token                : [${initStatus.poTokenHealth().label}] ${initStatus.tokenProviderStatus}")
         appendLine("PO Token Prewarm        : ${if (initStatus.tokenProviderPrewarmed) "OK" else initStatus.tokenProviderPrewarmError ?: "NOT_CONFIGURED"}")
+        initStatus.poTokenTelemetry?.let { tel ->
+            appendLine("BotGuard Telemetry      : ${InnerTubeLogSanitizer.sanitize(tel.toSanitizedSummary(), maxLength = 400)}")
+            if (tel.firstFailingStage != com.example.data.remote.potoken.PoTokenStage.IDLE) {
+                appendLine("First Failing Stage     : ${tel.firstFailingStage.label}")
+            }
+            if (tel.lastStageTrace.isNotBlank()) {
+                appendLine("BotGuard Stage Trace    : ${InnerTubeLogSanitizer.sanitize(tel.lastStageTrace, maxLength = 360)}")
+            }
+            tel.lastErrorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                appendLine("BotGuard Last Error     : ${InnerTubeLogSanitizer.sanitize(err, maxLength = 240)}")
+            }
+        }
         appendLine("Client Selection        : $clientSelSummary")
         appendLine("Audio Stream Resolution : [${audioResolutionHealth.label}]")
         appendLine("Playback Engine         : $engineSummary")

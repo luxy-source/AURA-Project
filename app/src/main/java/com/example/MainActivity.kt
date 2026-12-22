@@ -211,17 +211,17 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 720.dp
             val bottomOverlayHeight = if (useRail) {
-                if (activeTrack != null) 96.dp else 20.dp
+                if (activeTrack != null) 92.dp else 20.dp
             } else {
-                if (activeTrack != null) 186.dp else 104.dp
+                if (activeTrack != null) 168.dp else 94.dp
             }
             val contentBottomPadding = PaddingValues(bottom = bottomOverlayHeight)
 
             AmbientGlowBackground(
                 accentPrimary = glowA,
                 accentSecondary = glowB,
-                intensity = 0.44f,
-                animated = true,
+                intensity = 0.22f,
+                animated = false,
             ) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     if (useRail) {

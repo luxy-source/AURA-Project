@@ -1,12 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -24,27 +18,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.playback.PlaybackUiState
@@ -67,6 +59,7 @@ fun FloatingMiniPlayer(
     } else {
         0f
     }
+    val accent = AuraTheme.glass.palette.primary
 
     AnimatedVisibility(
         visible = track != null,
@@ -75,57 +68,22 @@ fun FloatingMiniPlayer(
         modifier = modifier,
     ) {
         if (track == null) return@AnimatedVisibility
-        val rotation = if (playbackState.isPlaying) {
-            val transition = rememberInfiniteTransition(label = "miniVinyl")
-            val angle by transition.animateFloat(
-                initialValue = 0f,
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(18_000, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart,
-                ),
-                label = "miniAngle",
-            )
-            angle
-        } else {
-            0f
-        }
-
-        val accentA = track.primaryColor
-        val accentB = track.secondaryColor
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
                 .shadow(
-                    elevation = 18.dp,
-                    shape = RoundedCornerShape(24.dp),
-                    ambientColor = accentA.copy(alpha = 0.45f),
-                    spotColor = accentA.copy(alpha = 0.35f),
+                    elevation = 16.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.8f),
+                    spotColor = Color.Black.copy(alpha = 0.65f),
                 )
-                .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            Color(0xE8161926).copy(alpha = 0.94f),
-                            accentA.copy(alpha = 0.22f),
-                            Color(0xE6121520).copy(alpha = 0.95f),
-                        ),
-                    ),
-                )
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xF018181C))
                 .border(
-                    border = BorderStroke(
-                        0.9.dp,
-                        Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = 0.28f),
-                                accentB.copy(alpha = 0.22f),
-                                Color.White.copy(alpha = 0.08f),
-                            ),
-                        ),
-                    ),
-                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.11f)),
+                    shape = RoundedCornerShape(16.dp),
                 )
                 .testTag("mini_player_bar")
                 .clickable(onClick = onExpand),
@@ -134,33 +92,23 @@ fun FloatingMiniPlayer(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 7.dp),
+                        .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        TrackArtwork(
-                            track = track,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .rotate(rotation)
-                                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF08090D))
-                                .border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape),
-                        )
-                    }
+                    TrackArtwork(
+                        track = track,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
+                    )
 
                     Spacer(Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.title,
-                            style = MaterialTheme.typography.titleSmall,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -171,7 +119,7 @@ fun FloatingMiniPlayer(
                                 Text(
                                     text = "Resolving stream…",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = accentB,
+                                    color = accent,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -179,7 +127,7 @@ fun FloatingMiniPlayer(
                                 if (playbackState.isPlaying) {
                                     AnimatedWaveformBars(
                                         isPlaying = true,
-                                        color = accentB,
+                                        color = accent,
                                         modifier = Modifier.padding(end = 6.dp),
                                     )
                                 }
@@ -201,7 +149,7 @@ fun FloatingMiniPlayer(
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = "Open synchronized lyrics",
-                            tint = if (track.hasSyncedLyrics) AuraTheme.glass.palette.tertiary else TextSecondary,
+                            tint = if (track.hasSyncedLyrics) accent else TextSecondary,
                             modifier = Modifier.size(19.dp),
                         )
                     }
@@ -210,28 +158,19 @@ fun FloatingMiniPlayer(
                         onClick = onTogglePlayPause,
                         modifier = Modifier.testTag("mini_play_pause_button"),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.22f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (playbackState.isResolvingStream || playbackState.isBuffering) {
-                                androidx.compose.material3.CircularProgressIndicator(
-                                    color = TextPrimary,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                                    tint = TextPrimary,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
+                        if (playbackState.isResolvingStream || playbackState.isBuffering) {
+                            CircularProgressIndicator(
+                                color = TextPrimary,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                tint = TextPrimary,
+                                modifier = Modifier.size(28.dp),
+                            )
                         }
                     }
 
@@ -243,27 +182,23 @@ fun FloatingMiniPlayer(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next track",
                             tint = TextPrimary,
-                            modifier = Modifier.size(24.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
 
-                // Luminous progress glow strip at the bottom edge of mini-player
+                // Hairline progress indicator flush along bottom edge
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.5.dp)
+                        .height(2.dp)
                         .background(Color.White.copy(alpha = 0.08f)),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(progress)
-                            .height(2.5.dp)
-                            .background(
-                                Brush.horizontalGradient(
-                                    listOf(accentA, accentB, Color.White.copy(alpha = 0.9f)),
-                                ),
-                            ),
+                            .height(2.dp)
+                            .background(TextPrimary.copy(alpha = 0.90f)),
                     )
                 }
             }

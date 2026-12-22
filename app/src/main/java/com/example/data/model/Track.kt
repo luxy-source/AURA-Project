@@ -5,7 +5,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 enum class AudioSourceType(val label: String) {
-    BUNDLED("Aura Studio"),
+    BUNDLED("LYVORA Studio"),
     MEDIA_STORE("Device Library"),
     SAF_IMPORT("Imported File"),
     STREAMING("Streaming"),
@@ -24,10 +24,10 @@ enum class AudioQuality(val label: String, val subtitle: String, val bitrateBadg
 }
 
 enum class ThemePreset(val label: String, val subtitle: String) {
-    LIQUID_VIOLET("Liquid Violet", "Electric purple & cobalt glass"),
-    OCEAN_CYAN("Ocean Cyan", "Refracted azure & cyan crystal"),
-    AURORA_GLOW("Aurora Glow", "Emerald teal & lavender mist"),
-    VELVET_ROSE("Velvet Rose", "Smoked magenta & indigo silk"),
+    LIQUID_VIOLET("Midnight Rose", "Signature crimson glint & obsidian black"),
+    OCEAN_CYAN("Slate Blue", "Restrained cool sapphire & graphite"),
+    AURORA_GLOW("Silver Mist", "Minimalist monochrome platinum"),
+    VELVET_ROSE("Warm Amber", "Soft analog gold & deep charcoal"),
 }
 
 enum class SleepTimerOption(val label: String, val durationMs: Long?) {

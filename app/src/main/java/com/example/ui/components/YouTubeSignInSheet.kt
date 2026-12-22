@@ -85,18 +85,36 @@ private fun isLikelyEmulator(): Boolean {
     val manufacturer = Build.MANUFACTURER.lowercase()
     val brand = Build.BRAND.lowercase()
     val device = Build.DEVICE.lowercase()
+    val board = Build.BOARD.lowercase()
+    val bootloader = Build.BOOTLOADER.lowercase()
+    val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Build.SOC_MODEL.orEmpty().lowercase()
+    } else {
+        ""
+    }
+    val combined = "$fingerprint $model $hardware $product $manufacturer $brand $device $board $bootloader $soc"
     return fingerprint.startsWith("generic") ||
-        fingerprint.contains("emulator") ||
+        (brand.startsWith("generic") && device.startsWith("generic")) ||
+        listOf(
+            "emulator",
+            "simulator",
+            "android sdk built for",
+            "goldfish",
+            "ranchu",
+            "cuttlefish",
+            "vsoc",
+            "cf_",
+            "crosvm",
+            "qemu",
+            "kvm",
+            "gce",
+            "swiftshader",
+            "virtio",
+            "vbox",
+            "genymotion",
+        ).any { combined.contains(it) } ||
         model.contains("sdk") ||
-        model.contains("emulator") ||
-        model.contains("android sdk built for") ||
-        hardware.contains("goldfish") ||
-        hardware.contains("ranchu") ||
-        product.contains("sdk") ||
-        product.contains("emulator") ||
-        product.contains("simulator") ||
-        manufacturer.contains("genymotion") ||
-        (brand.startsWith("generic") && device.startsWith("generic"))
+        product.contains("sdk")
 }
 
 private fun isAllowedGoogleAuthUrl(url: String?): Boolean {
@@ -126,12 +144,33 @@ private fun hasSapCookie(cookieHeader: String): Boolean =
         cookieHeader.contains("__Secure-3PAPISID=", ignoreCase = true) ||
         cookieHeader.contains("__Secure-1PAPISID=", ignoreCase = true)
 
+private object SafeSignInTeardownClient : WebViewClient() {
+    override fun onRenderProcessGone(
+        view: WebView?,
+        detail: RenderProcessGoneDetail?,
+    ): Boolean = true
+}
+
+private val destroyedSignInWebViews: MutableSet<WebView> =
+    java.util.Collections.synchronizedSet(
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<WebView, Boolean>()),
+    )
+
 private fun safelyDestroyWebView(view: WebView?) {
     if (view == null) return
+    if (!destroyedSignInWebViews.add(view)) return
     runCatching {
         view.stopLoading()
+        view.webChromeClient = null
+        view.webViewClient = SafeSignInTeardownClient
         (view.parent as? ViewGroup)?.removeView(view)
-        view.destroy()
+        // Defer destroy() onto the next main-loop turn so teardown never re-enters onRenderProcessGone.
+        val posted = view.post {
+            runCatching { view.destroy() }
+        }
+        if (!posted) {
+            view.destroy()
+        }
     }
 }
 
@@ -374,6 +413,7 @@ fun YouTubeSignInBottomSheet(
                                     if (useSoftwareLayer) {
                                         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                                     }
+                                    overScrollMode = View.OVER_SCROLL_NEVER
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                                         setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
                                     }
@@ -386,6 +426,10 @@ fun YouTubeSignInBottomSheet(
                                         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                                         useWideViewPort = true
                                         loadWithOverviewMode = true
+                                        mediaPlaybackRequiresUserGesture = true
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            safeBrowsingEnabled = false
+                                        }
                                     }
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldOverrideUrlLoading(
@@ -426,14 +470,17 @@ fun YouTubeSignInBottomSheet(
                                         ): Boolean {
                                             safelyDestroyWebView(view)
                                             isLoadingPage = false
-                                            rendererCrashCount += 1
-                                            if (!useSoftwareLayer) {
+                                            val previousCrashes = rendererCrashCount
+                                            rendererCrashCount = previousCrashes + 1
+                                            if (!useSoftwareLayer && previousCrashes == 0) {
                                                 useSoftwareLayer = true
                                                 webViewSessionKey += 1
                                             } else {
+                                                showManualFallback = true
                                                 rendererErrorMessage =
                                                     "This device's Chromium WebView renderer exited unexpectedly" +
-                                                    if (detail?.didCrash() == true) " (renderer crash)." else " (system reclaimed)."
+                                                    (if (detail?.didCrash() == true) " (renderer crash)." else " (system reclaimed).") +
+                                                    " Use the encrypted cookie fallback below to sign in safely."
                                             }
                                             // Returning true prevents the host app from crashing when the renderer exits.
                                             return true
@@ -462,7 +509,7 @@ fun YouTubeSignInBottomSheet(
             ) {
                 Text(
                     text = when {
-                        rendererErrorMessage != null -> "WebView paused safely without crashing Aura."
+                        rendererErrorMessage != null -> "WebView paused safely without crashing LYVORA."
                         detectedSessionReady -> "Session detected on YouTube Music."
                         else -> "Sign in above, then tap Verify Session if not auto-detected."
                     },

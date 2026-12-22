@@ -239,24 +239,24 @@ fun LibraryScreen(
                 item {
                     LiquidGlassCard(
                         onClick = onCreatePlaylist,
-                        tintColor = AuraTheme.glass.palette.primary.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(20.dp),
+                        elevated = true,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp),
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .size(46.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(AuraTheme.glass.palette.primary.copy(alpha = 0.35f)),
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(AuraTheme.glass.palette.primary.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, tint = TextPrimary)
+                                Icon(Icons.Rounded.Add, contentDescription = null, tint = AuraTheme.glass.palette.primary)
                             }
                             Spacer(Modifier.width(14.dp))
                             Column {
@@ -406,8 +406,8 @@ fun LibraryScreen(
             LibraryTab.LOCAL -> {
                 item {
                     LiquidGlassCard(
-                        shape = RoundedCornerShape(22.dp),
-                        tintColor = AuraTheme.glass.palette.secondary.copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(18.dp),
+                        elevated = true,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp),
@@ -425,13 +425,14 @@ fun LibraryScreen(
                                 Button(
                                     onClick = onRequestScanMedia,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = AuraTheme.glass.palette.primary,
-                                        contentColor = TextPrimary,
+                                        containerColor = TextPrimary,
+                                        contentColor = Color.Black,
                                     ),
+                                    shape = CircleShape,
                                     modifier = Modifier.weight(1f).testTag("scan_mediastore_button"),
                                 ) {
                                     if (isScanning) {
-                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = TextPrimary)
+                                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.Black)
                                     } else {
                                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
                                     }
@@ -441,8 +442,8 @@ fun LibraryScreen(
                                 Surface(
                                     onClick = onImportAudio,
                                     shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.10f),
-                                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
+                                    color = Color.White.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Row(
@@ -544,20 +545,21 @@ private fun PlaylistDetailScreen(
                 if (orderedTracks.isNotEmpty()) {
                     TrackArtwork(
                         track = orderedTracks.first(),
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(18.dp),
                         modifier = Modifier
-                            .size(168.dp)
-                            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(28.dp)),
+                            .size(196.dp)
+                            .border(0.6.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp)),
                     )
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(168.dp)
-                            .clip(RoundedCornerShape(28.dp))
-                            .background(Brush.linearGradient(listOf(AuraTheme.glass.palette.primary.copy(alpha = 0.4f), Color.White.copy(alpha = 0.08f)))),
+                            .size(196.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF1A1A20))
+                            .border(0.6.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(56.dp))
+                        Icon(Icons.Rounded.QueueMusic, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(56.dp))
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -574,7 +576,8 @@ private fun PlaylistDetailScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = { onPlayAll(false) },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF08090D)),
+                        colors = ButtonDefaults.buttonColors(containerColor = TextPrimary, contentColor = Color.Black),
+                        shape = CircleShape,
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -583,11 +586,11 @@ private fun PlaylistDetailScreen(
                     Surface(
                         onClick = { onPlayAll(true) },
                         shape = CircleShape,
-                        color = Color.White.copy(alpha = 0.12f),
-                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.2f)),
+                        color = Color.White.copy(alpha = 0.08f),
+                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.14f)),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Icon(Icons.Rounded.Shuffle, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))

@@ -310,7 +310,18 @@ private fun PipelineStatusCard(
             SubsystemStatusRow("Player Config", initStatus.playerConfigHealth(), initStatus.playerConfigSummary())
             SubsystemStatusRow("Authentication", authHealth, sessionStatus.toSummaryString())
             SubsystemStatusRow("Visitor Data", visitorHealth, if (sessionStatus.hasVisitorData) "PRESENT" else "UNAVAILABLE")
-            SubsystemStatusRow("PO Token", initStatus.poTokenHealth(), initStatus.tokenProviderStatus)
+            val poTokenDetail = initStatus.poTokenTelemetry?.let { tel ->
+                buildString {
+                    append(initStatus.tokenProviderStatus)
+                    append("\nBotGuard: ")
+                    append(tel.toSanitizedSummary())
+                    tel.lastErrorMessage?.takeIf { it.isNotBlank() }?.let { err ->
+                        append("\nLast error: ")
+                        append(com.example.data.remote.InnerTubeLogSanitizer.sanitize(err, maxLength = 180))
+                    }
+                }
+            } ?: initStatus.tokenProviderStatus
+            SubsystemStatusRow("PO Token", initStatus.poTokenHealth(), poTokenDetail)
             SubsystemStatusRow("Client Selection", clientSelHealth, clientSelValue)
             SubsystemStatusRow("Stream Resolution", audioResolutionHealth, "Last InnerTubeX extract result")
             SubsystemStatusRow("Playback Engine", playbackEngineHealth, engineValue)

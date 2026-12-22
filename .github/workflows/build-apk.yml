@@ -23,6 +23,13 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Decode debug keystore
+        run: |
+          set -euo pipefail
+          test -s debug.keystore.base64
+          base64 -d debug.keystore.base64 > debug.keystore
+          test -s debug.keystore
+
       - name: Build APK
         run: |
           chmod +x gradlew
