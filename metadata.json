@@ -1,0 +1,6 @@
+{
+  "name": "Aura",
+  "description": "Liquid Glass music player with Media3 playback, background session controls, and real-time synchronized LRC lyrics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
