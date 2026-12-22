@@ -5,6 +5,9 @@ import com.example.data.local.AuraDatabase
 import com.example.data.local.SettingsStore
 import com.example.data.remote.AudioStreamResolver
 import com.example.data.remote.InnerTubeXClientProvider
+import com.example.data.remote.SharedPrefsPlayerConfigRepository
+import com.example.data.remote.TvSamsungFallbackGuard
+import com.example.data.remote.YouTubeAuthManager
 import com.example.data.remote.YouTubeMusicApiService
 import com.example.data.remote.YouTubeMusicRepository
 import com.example.data.source.MusicRepository
@@ -25,7 +28,13 @@ class AuraApplication : Application() {
         private set
     lateinit var repository: MusicRepository
         private set
+    lateinit var playerConfigRepository: SharedPrefsPlayerConfigRepository
+        private set
+    lateinit var tvSamsungFallbackGuard: TvSamsungFallbackGuard
+        private set
     lateinit var innerTubeXClientProvider: InnerTubeXClientProvider
+        private set
+    lateinit var youTubeAuthManager: YouTubeAuthManager
         private set
     lateinit var audioStreamResolver: AudioStreamResolver
         private set
@@ -47,13 +56,31 @@ class AuraApplication : Application() {
             dao = database.auraDao(),
         )
 
-        // Initialize official InnerTubeX v0.14.0 pipeline:
+        // Initialize official InnerTubeX v0.14.0 pipeline with persistent Faraday config store:
         // HttpClient -> InnerTube -> RemotePlayerConfigStore -> YouTubeCipherService
         // -> YtConfigParserImpl -> InnerTubeExtractor
-        innerTubeXClientProvider = InnerTubeXClientProvider()
+        playerConfigRepository = SharedPrefsPlayerConfigRepository(this)
+        tvSamsungFallbackGuard = TvSamsungFallbackGuard()
+        innerTubeXClientProvider = InnerTubeXClientProvider(
+            playerConfigRepository = playerConfigRepository,
+        )
         audioStreamResolver = AudioStreamResolver(
             extractor = innerTubeXClientProvider.extractor,
             initStatusProvider = { innerTubeXClientProvider.initStatus.value },
+            sessionStatusProvider = { innerTubeXClientProvider.getSanitizedSessionStatus() },
+            diagnosticLogSink = { level, tag, message, videoId ->
+                innerTubeXClientProvider.recordDiagnosticEvent(level, tag, message, videoId)
+            },
+            tvSamsungFallbackGuard = tvSamsungFallbackGuard,
+            onConfigRefreshed = { innerTubeXClientProvider.refreshConfigStatus() },
+        )
+        youTubeAuthManager = YouTubeAuthManager(
+            context = this,
+            clientProvider = innerTubeXClientProvider,
+            onSessionChanged = {
+                audioStreamResolver.clearCache()
+                tvSamsungFallbackGuard.reset()
+            },
         )
         youTubeMusicApi = YouTubeMusicApiService(innerTubeXClientProvider.innerTube)
         youTubeMusicRepository = YouTubeMusicRepository(
@@ -70,7 +97,10 @@ class AuraApplication : Application() {
             },
         )
 
+        // Serialize startup: restore encrypted session BEFORE prewarming extractor/visitorData
+        // so authenticated vs anonymous mode is consistent from the first request.
         appScope.launch {
+            youTubeAuthManager.restoreSavedSession()
             innerTubeXClientProvider.prewarm()
         }
     }

@@ -66,6 +66,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -94,6 +95,7 @@ import com.example.data.model.SleepTimerOption
 import com.example.data.model.Track
 import com.example.playback.PlaybackUiState
 import com.example.ui.theme.DeepCharcoal
+import com.example.ui.theme.SubtleCyan
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -123,6 +125,9 @@ fun FullScreenPlayerSheet(
     onEditLyrics: () -> Unit,
     onRetry: () -> Unit = {},
     onDismissError: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
+    isYouTubeSignedIn: Boolean = false,
+    onOpenYouTubeSignIn: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val track = playbackState.currentTrack ?: return
@@ -551,6 +556,7 @@ fun FullScreenPlayerSheet(
                 }
 
                 if (playbackState.errorMessage != null) {
+                    var isErrorExpanded by remember(playbackState.errorMessage) { mutableStateOf(false) }
                     Spacer(Modifier.height(8.dp))
                     LiquidGlassCard(
                         shape = RoundedCornerShape(16.dp),
@@ -565,7 +571,13 @@ fun FullScreenPlayerSheet(
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { isErrorExpanded = !isErrorExpanded }
+                                    .testTag("player_error_details_toggle"),
+                            ) {
                                 Text(
                                     text = playbackState.errorStage?.uppercase() ?: "PLAYBACK ERROR",
                                     style = MaterialTheme.typography.labelSmall,
@@ -577,16 +589,42 @@ fun FullScreenPlayerSheet(
                                     text = playbackState.errorMessage,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextPrimary,
-                                    maxLines = 2,
+                                    maxLines = if (isErrorExpanded) 10 else 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                            Spacer(Modifier.width(8.dp))
-                            androidx.compose.material3.TextButton(onClick = onRetry) {
-                                Text("Retry", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                            }
-                            androidx.compose.material3.TextButton(onClick = onDismissError) {
-                                Text("Hide", color = TextSecondary, style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.width(4.dp))
+                            Column(horizontalAlignment = Alignment.End) {
+                                Row {
+                                    if (playbackState.errorStage == "Authentication Required" && !isYouTubeSignedIn) {
+                                        androidx.compose.material3.TextButton(
+                                            onClick = onOpenYouTubeSignIn,
+                                            modifier = Modifier.testTag("player_error_signin_button"),
+                                        ) {
+                                            Text("Sign In", color = SubtleCyan, style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = onRetry,
+                                        modifier = Modifier.testTag("player_error_retry_button"),
+                                    ) {
+                                        Text("Retry", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                                Row {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = onOpenDiagnostics,
+                                        modifier = Modifier.testTag("player_error_debug_button"),
+                                    ) {
+                                        Text("Debug", color = SubtleCyan, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    androidx.compose.material3.TextButton(
+                                        onClick = onDismissError,
+                                        modifier = Modifier.testTag("player_error_hide_button"),
+                                    ) {
+                                        Text("Hide", color = TextSecondary, style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                             }
                         }
                     }

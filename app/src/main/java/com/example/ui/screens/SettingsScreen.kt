@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudQueue
@@ -40,6 +42,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +56,7 @@ import com.example.data.local.UserSettings
 import com.example.data.model.AudioQuality
 import com.example.data.model.SleepTimerOption
 import com.example.data.model.ThemePreset
+import com.example.data.remote.YouTubeAccountUiState
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.formatBytes
 import com.example.ui.components.formatDuration
@@ -87,6 +91,11 @@ fun SettingsScreen(
     onImportAudio: () -> Unit,
     onClearCache: () -> Unit,
     onOpenStreamingProviders: () -> Unit,
+    youtubeAccount: YouTubeAccountUiState = YouTubeAccountUiState(),
+    onOpenYouTubeSignIn: () -> Unit = {},
+    onSignOutYouTube: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
+    diagnosticsSummary: String = "Inspect cipher, config, auth & client logs",
     onOpenAbout: () -> Unit,
 ) {
     val palette = AuraTheme.glass.palette
@@ -279,11 +288,60 @@ fun SettingsScreen(
                         subtitle = "Currently using ${formatBytes(cacheSizeBytes)}",
                         onClick = onClearCache,
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_youtube_account_row")
+                            .clickable(onClick = onOpenYouTubeSignIn)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountCircle,
+                            contentDescription = null,
+                            tint = if (youtubeAccount.isSignedIn) palette.tertiary else TextSecondary,
+                            modifier = Modifier.size(21.dp),
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("YouTube Music Account", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                            Text(
+                                text = if (youtubeAccount.isSignedIn) {
+                                    buildString {
+                                        append(youtubeAccount.displayName ?: "Signed in")
+                                        youtubeAccount.channelHandle?.let { append(" · $it") }
+                                        append(" · Authenticated")
+                                    }
+                                } else {
+                                    "Not signed in (Anonymous) · Tap to sign in"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        if (youtubeAccount.isSignedIn) {
+                            TextButton(
+                                onClick = onSignOutYouTube,
+                                modifier = Modifier.testTag("settings_youtube_signout_button"),
+                            ) {
+                                Text("Sign Out", color = palette.tertiary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        } else {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = TextTertiary)
+                        }
+                    }
                     SettingsActionRow(
                         icon = Icons.Rounded.CloudQueue,
                         title = "Authorized Streaming Adapters",
                         subtitle = "Modular provider architecture",
                         onClick = onOpenStreamingProviders,
+                    )
+                    SettingsActionRow(
+                        icon = Icons.Rounded.BugReport,
+                        title = "Playback Diagnostics & Logs",
+                        subtitle = diagnosticsSummary,
+                        onClick = onOpenDiagnostics,
+                        testTag = "settings_diagnostics_row",
                     )
                 }
             }

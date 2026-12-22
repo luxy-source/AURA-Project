@@ -58,10 +58,12 @@ import com.example.ui.components.FloatingMiniPlayer
 import com.example.ui.components.FullScreenPlayerSheet
 import com.example.ui.components.GlassNavigationRail
 import com.example.ui.components.LyricsEditorBottomSheet
+import com.example.ui.components.PlaybackDiagnosticsBottomSheet
 import com.example.ui.components.PlaylistEditDialog
 import com.example.ui.components.QueueBottomSheet
 import com.example.ui.components.SleepTimerBottomSheet
 import com.example.ui.components.StreamingProvidersBottomSheet
+import com.example.ui.components.YouTubeSignInBottomSheet
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.RemoteAlbumDetailOverlay
@@ -120,6 +122,11 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
     val selectedPlaylistId by viewModel.selectedPlaylistId.collectAsStateWithLifecycle()
     val selectedAlbumId by viewModel.selectedAlbumId.collectAsStateWithLifecycle()
     val selectedArtistId by viewModel.selectedArtistId.collectAsStateWithLifecycle()
+    val extractionInitStatus by viewModel.extractionInitStatus.collectAsStateWithLifecycle()
+    val extractionHistory by viewModel.extractionHistory.collectAsStateWithLifecycle()
+    val audioResolutionHealth by viewModel.audioResolutionHealth.collectAsStateWithLifecycle()
+    val diagnosticLogs by viewModel.diagnosticLogs.collectAsStateWithLifecycle()
+    val youtubeAccountState by viewModel.youtubeAccountState.collectAsStateWithLifecycle()
 
     // Modal state
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -130,6 +137,8 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
     var renamePlaylistTarget by remember { mutableStateOf<Playlist?>(null) }
     var addToPlaylistTrack by remember { mutableStateOf<Track?>(null) }
     var showStreamingProviders by remember { mutableStateOf(false) }
+    var showDiagnosticsSheet by remember { mutableStateOf(false) }
+    var showYouTubeSignInSheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -176,7 +185,12 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
     LaunchedEffect(playbackState.errorMessage, playbackState.errorStage) {
         val err = playbackState.errorMessage
         if (err != null) {
-            val prefix = playbackState.errorStage?.let { "[$it] " } ?: ""
+            val stage = playbackState.errorStage
+            val alreadyLabeled = stage != null && (
+                err.contains("[$stage:", ignoreCase = true) ||
+                    err.contains("[$stage]", ignoreCase = true)
+                )
+            val prefix = if (stage != null && !alreadyLabeled) "[$stage] " else ""
             snackbarHostState.showSnackbar("$prefix$err")
         }
     }
@@ -342,6 +356,19 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
                                     onImportAudio = { importAudioLauncher.launch(arrayOf("audio/*")) },
                                     onClearCache = viewModel::clearStreamAndAppCache,
                                     onOpenStreamingProviders = { showStreamingProviders = true },
+                                    youtubeAccount = youtubeAccountState,
+                                    onOpenYouTubeSignIn = { showYouTubeSignInSheet = true },
+                                    onSignOutYouTube = viewModel::signOutYouTube,
+                                    onOpenDiagnostics = { showDiagnosticsSheet = true },
+                                    diagnosticsSummary = buildString {
+                                        val latest = extractionHistory.firstOrNull()
+                                        if (latest != null && !latest.success) {
+                                            append("Last failed: ${latest.stage?.label ?: latest.reason}")
+                                        } else {
+                                            append("Cipher=${if (extractionInitStatus.cipherInitialized) "Ready" else "Pending"}")
+                                            append(" · ${extractionHistory.size} traces · ${diagnosticLogs.size} logs")
+                                        }
+                                    },
                                     onOpenAbout = { showAboutDialog = true },
                                 )
                             }
@@ -451,6 +478,9 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
                         onEditLyrics = { showLyricsEditor = true },
                         onRetry = viewModel::retryCurrentTrack,
                         onDismissError = viewModel::clearPlaybackError,
+                        onOpenDiagnostics = { showDiagnosticsSheet = true },
+                        isYouTubeSignedIn = youtubeAccountState.isSignedIn,
+                        onOpenYouTubeSignIn = { showYouTubeSignInSheet = true },
                     )
                 }
 
@@ -544,6 +574,36 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
             StreamingProvidersBottomSheet(
                 providers = viewModel.streamingProviders,
                 onDismiss = { showStreamingProviders = false },
+            )
+        }
+
+        if (showDiagnosticsSheet) {
+            PlaybackDiagnosticsBottomSheet(
+                initStatus = extractionInitStatus,
+                sessionStatus = viewModel.getSanitizedSessionStatus(),
+                extractionHistory = extractionHistory,
+                diagnosticLogs = diagnosticLogs,
+                onBuildCopyReport = viewModel::buildFullDiagnosticsReport,
+                onCopiedReport = { viewModel.showToast("Sanitized diagnostics copied to clipboard") },
+                onClearDiagnostics = viewModel::clearDiagnostics,
+                onDismiss = { showDiagnosticsSheet = false },
+                clientSelection = viewModel.getLastClientSelectionTelemetry(),
+                audioResolutionHealth = audioResolutionHealth,
+                playbackEngineHealth = playbackState.engineHealth,
+                lastPlaybackErrorCode = playbackState.lastPlaybackErrorCode,
+            )
+        }
+
+        if (showYouTubeSignInSheet) {
+            YouTubeSignInBottomSheet(
+                accountState = youtubeAccountState,
+                onSubmitCookies = { cookieHeader ->
+                    viewModel.signInWithYouTubeCookies(
+                        cookieHeader = cookieHeader,
+                        onVerified = { showYouTubeSignInSheet = false },
+                    )
+                },
+                onDismiss = { showYouTubeSignInSheet = false },
             )
         }
 

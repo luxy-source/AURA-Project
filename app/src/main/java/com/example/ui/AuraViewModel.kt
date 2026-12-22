@@ -19,13 +19,21 @@ import com.example.data.model.SleepTimerOption
 import com.example.data.model.StreamingProviderInfo
 import com.example.data.model.ThemePreset
 import com.example.data.model.Track
+import com.example.data.remote.ClientSelectionTelemetry
+import com.example.data.remote.DiagnosticLogEntry
+import com.example.data.remote.ExtractionDiagnosticsFormatter
+import com.example.data.remote.ExtractionInitStatus
+import com.example.data.remote.ExtractionTraceRecord
 import com.example.data.remote.RemoteAlbumDetail
 import com.example.data.remote.RemoteArtistDetail
 import com.example.data.remote.RemoteCatalogItem
 import com.example.data.remote.RemoteHomeState
 import com.example.data.remote.RemotePlaylistDetail
 import com.example.data.remote.RemoteSearchTab
+import com.example.data.remote.SanitizedSessionStatus
+import com.example.data.remote.SubsystemHealthStatus
 import com.example.data.remote.UiResource
+import com.example.data.remote.YouTubeAccountUiState
 import com.example.data.source.DefaultStreamingProviders
 import com.example.playback.PlaybackUiState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -106,6 +114,17 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
     val remoteAlbumDetail: StateFlow<UiResource<RemoteAlbumDetail>> = ytRepository.albumDetailState
     val remoteArtistDetail: StateFlow<UiResource<RemoteArtistDetail>> = ytRepository.artistDetailState
     val remotePlaylistDetail: StateFlow<UiResource<RemotePlaylistDetail>> = ytRepository.playlistDetailState
+
+    val extractionInitStatus: StateFlow<ExtractionInitStatus> =
+        auraApp.innerTubeXClientProvider.initStatus
+    val diagnosticLogs: StateFlow<List<DiagnosticLogEntry>> =
+        auraApp.innerTubeXClientProvider.diagnosticLogs
+    val extractionHistory: StateFlow<List<ExtractionTraceRecord>> =
+        ytRepository.streamResolver.extractionHistory
+    val audioResolutionHealth: StateFlow<SubsystemHealthStatus> =
+        ytRepository.streamResolver.lastResolutionHealth
+    val youtubeAccountState: StateFlow<YouTubeAccountUiState> =
+        auraApp.youTubeAuthManager.accountState
 
     val settings: StateFlow<UserSettings> = settingsStore.settings
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserSettings())
@@ -552,5 +571,59 @@ class AuraViewModel(application: Application) : AndroidViewModel(application) {
             refreshCacheSize()
             _toastMessage.tryEmit("Cleared stream cache ($clearedStreams entries) & temporary files")
         }
+    }
+
+    fun getSanitizedSessionStatus(): SanitizedSessionStatus =
+        auraApp.innerTubeXClientProvider.getSanitizedSessionStatus()
+
+    fun getLastClientSelectionTelemetry(): ClientSelectionTelemetry =
+        auraApp.innerTubeXClientProvider.fallbackStrategy.lastTelemetry
+
+    fun buildFullDiagnosticsReport(): String = ExtractionDiagnosticsFormatter.buildFullReport(
+        initStatus = extractionInitStatus.value,
+        sessionStatus = getSanitizedSessionStatus(),
+        history = extractionHistory.value,
+        logs = diagnosticLogs.value,
+        clientSelection = getLastClientSelectionTelemetry(),
+        audioResolutionHealth = audioResolutionHealth.value,
+        playbackEngineHealth = playbackState.value.engineHealth,
+        lastPlaybackErrorCode = playbackState.value.lastPlaybackErrorCode,
+    )
+
+    fun signInWithYouTubeCookies(
+        cookieHeader: String,
+        onVerified: () -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val result = auraApp.youTubeAuthManager.signInWithCookies(cookieHeader)
+            result.onSuccess { account ->
+                _toastMessage.tryEmit("Signed in to ${account.displayName ?: "YouTube Music"}")
+                onVerified()
+                loadRemoteHome()
+                if (playbackState.value.errorStage == "Authentication Required") {
+                    playerController.retryCurrentTrack()
+                }
+            }.onFailure { err ->
+                _toastMessage.tryEmit(err.message ?: "YouTube sign-in verification failed")
+            }
+        }
+    }
+
+    fun signOutYouTube() {
+        viewModelScope.launch {
+            auraApp.youTubeAuthManager.signOut()
+            _toastMessage.tryEmit("Signed out of YouTube Music (Anonymous mode)")
+            loadRemoteHome()
+        }
+    }
+
+    fun clearDiagnostics() {
+        auraApp.innerTubeXClientProvider.clearDiagnosticLogs()
+        ytRepository.streamResolver.clearDiagnostics()
+        _toastMessage.tryEmit("Cleared diagnostic logs & trace history")
+    }
+
+    fun showToast(message: String) {
+        _toastMessage.tryEmit(message)
     }
 }

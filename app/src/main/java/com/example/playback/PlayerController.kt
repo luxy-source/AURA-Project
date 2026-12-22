@@ -22,6 +22,7 @@ import com.example.data.remote.ResolvedAudioStream
 import com.example.data.remote.StreamExtractionFailureException
 import com.example.data.remote.StreamFailureStage
 import com.example.data.remote.StreamTransport
+import com.example.data.remote.SubsystemHealthStatus
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,8 @@ data class PlaybackUiState(
     val sleepTimerRemainingMs: Long = 0L,
     val errorMessage: String? = null,
     val errorStage: String? = null,
+    val lastPlaybackErrorCode: String? = null,
+    val engineHealth: SubsystemHealthStatus = SubsystemHealthStatus.UNAVAILABLE,
     val isConnected: Boolean = false,
 )
 
@@ -68,6 +71,7 @@ class PlayerController(
     private var sleepTimerJob: Job? = null
     private var resolveJob: Job? = null
     private var pendingTrackAction: (() -> Unit)? = null
+    private var streamExpiryRetryTrackId: String? = null
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -99,6 +103,8 @@ class PlayerController(
                 )
             }
             if (ready) {
+                streamExpiryRetryTrackId = null
+                _state.update { it.copy(engineHealth = SubsystemHealthStatus.READY, lastPlaybackErrorCode = null) }
                 syncPositionNow()
                 sendCustomCommand(AuraPlaybackService.CMD_ATTACH_EQ, Bundle.EMPTY)
                 _state.value.currentTrack?.let { updateStreamBadge(it) }
@@ -183,6 +189,41 @@ class PlayerController(
 
             val rawMessage = fullChain.lastOrNull()
             val sanitized = InnerTubeLogSanitizer.sanitize(rawMessage)
+            val combinedLower = fullChain.joinToString(" | ").lowercase()
+            val isStreamExpired = error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
+                combinedLower.contains("http 403") ||
+                combinedLower.contains("http 410") ||
+                combinedLower.contains("reload_player") ||
+                combinedLower.contains("403") && combinedLower.contains("range") ||
+                combinedLower.contains("410") && combinedLower.contains("range")
+
+            // Single-shot automatic recovery for expired signed URLs / SABR RELOAD_PLAYER
+            // while preserving playback position.
+            val currentTrack = _state.value.currentTrack
+            val currentIdx = _state.value.currentIndex
+            val queue = _state.value.queue
+            val resolver = streamResolver
+            val videoId = currentTrack?.let { AudioStreamResolver.extractVideoId(it.uri) }
+            if (isStreamExpired &&
+                currentTrack != null &&
+                videoId != null &&
+                resolver != null &&
+                currentIdx in queue.indices &&
+                streamExpiryRetryTrackId != currentTrack.id
+            ) {
+                val resumePositionMs = (mediaController?.currentPosition ?: _state.value.positionMs).coerceAtLeast(0L)
+                streamExpiryRetryTrackId = currentTrack.id
+                resolver.invalidate(videoId)
+                playQueue(
+                    tracks = queue,
+                    startIndex = currentIdx,
+                    shuffle = _state.value.shuffleEnabled,
+                    forceRefreshStart = true,
+                    startPositionMs = resumePositionMs,
+                )
+                return
+            }
+
             val stage = when {
                 sanitized.contains(StreamFailureStage.PO_TOKEN_OR_ATTESTATION.label, ignoreCase = true) ->
                     StreamFailureStage.PO_TOKEN_OR_ATTESTATION.label
@@ -194,6 +235,8 @@ class PlayerController(
                     StreamFailureStage.CONFIG_OR_CIPHER.label
                 sanitized.contains(StreamFailureStage.INVALID_VIDEO_ID.label, ignoreCase = true) ->
                     StreamFailureStage.INVALID_VIDEO_ID.label
+                isStreamExpired ->
+                    StreamFailureStage.STREAM_OPEN.label
                 sanitized.contains(StreamFailureStage.STREAM_OPEN.label, ignoreCase = true) ->
                     StreamFailureStage.STREAM_OPEN.label
                 error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
@@ -207,6 +250,8 @@ class PlayerController(
                     isPlaying = false,
                     isBuffering = false,
                     isResolvingStream = false,
+                    engineHealth = SubsystemHealthStatus.FAILED,
+                    lastPlaybackErrorCode = error.errorCodeName,
                     errorStage = stage,
                     errorMessage = sanitized.ifBlank {
                         "Playback failed (${error.errorCodeName}). Tap Retry."
@@ -230,6 +275,7 @@ class PlayerController(
                     _state.update {
                         it.copy(
                             isConnected = true,
+                            engineHealth = SubsystemHealthStatus.READY,
                             isPlaying = controller.isPlaying,
                             shuffleEnabled = controller.shuffleModeEnabled,
                             repeatMode = when (controller.repeatMode) {
@@ -244,6 +290,7 @@ class PlayerController(
                 }.onFailure { err ->
                     _state.update {
                         it.copy(
+                            engineHealth = SubsystemHealthStatus.FAILED,
                             errorStage = "Media Service",
                             errorMessage = "Audio service unavailable: ${InnerTubeLogSanitizer.sanitize(err.message)}",
                         )
@@ -259,11 +306,16 @@ class PlayerController(
         startIndex: Int = 0,
         shuffle: Boolean = false,
         forceRefreshStart: Boolean = false,
+        startPositionMs: Long = 0L,
     ) {
         if (tracks.isEmpty()) return
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         val startTrack = tracks[safeIndex]
         val videoId = AudioStreamResolver.extractVideoId(startTrack.uri)
+
+        if (startPositionMs <= 0L) {
+            streamExpiryRetryTrackId = null
+        }
 
         resolveJob?.cancel()
         _state.update {
@@ -272,7 +324,7 @@ class PlayerController(
                 currentIndex = safeIndex,
                 currentTrack = startTrack,
                 durationMs = startTrack.durationMs,
-                positionMs = 0L,
+                positionMs = startPositionMs.coerceAtLeast(0L),
                 isResolvingStream = videoId != null,
                 activeStreamBadge = if (videoId != null && !forceRefreshStart) {
                     streamResolver?.getCached(videoId)?.qualityBadge
@@ -281,6 +333,7 @@ class PlayerController(
                 },
                 errorMessage = null,
                 errorStage = null,
+                lastPlaybackErrorCode = null,
             )
         }
 
@@ -293,7 +346,7 @@ class PlayerController(
                         track.toMediaItem(resolved = resolved)
                     }
                     ctrl.shuffleModeEnabled = shuffle
-                    ctrl.setMediaItems(items, safeIndex, 0L)
+                    ctrl.setMediaItems(items, safeIndex, startPositionMs.coerceAtLeast(0L))
                     ctrl.prepare()
                     ctrl.play()
                     onTrackStarted(startTrack.id)
