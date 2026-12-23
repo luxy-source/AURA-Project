@@ -29,8 +29,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +62,7 @@ import com.example.ui.components.FloatingGlassNavigationBar
 import com.example.ui.components.FloatingMiniPlayer
 import com.example.ui.components.FullScreenPlayerSheet
 import com.example.ui.components.GlassNavigationRail
+import com.example.ui.components.LiquidGlassSurface
 import com.example.ui.components.LyricsEditorBottomSheet
 import com.example.ui.components.PlaybackDiagnosticsBottomSheet
 import com.example.ui.components.PlaylistEditDialog
@@ -72,6 +78,8 @@ import com.example.ui.screens.RemotePlaylistDetailOverlay
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.AuraTheme
+import com.example.ui.theme.GlassFillElevated
+import com.example.ui.theme.TextPrimary
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -211,9 +219,9 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 720.dp
             val bottomOverlayHeight = if (useRail) {
-                if (activeTrack != null) 92.dp else 20.dp
+                if (activeTrack != null) 96.dp else 20.dp
             } else {
-                if (activeTrack != null) 168.dp else 94.dp
+                if (activeTrack != null) 172.dp else 96.dp
             }
             val contentBottomPadding = PaddingValues(bottom = bottomOverlayHeight)
 
@@ -488,8 +496,25 @@ fun AuraAppRoot(viewModel: AuraViewModel) {
                     hostState = snackbarHostState,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .padding(top = 56.dp, start = 16.dp, end = 16.dp),
-                )
+                        .statusBarsPadding()
+                        .padding(top = 12.dp, start = 18.dp, end = 18.dp),
+                ) { data ->
+                    LiquidGlassSurface(
+                        shape = RoundedCornerShape(18.dp),
+                        elevated = true,
+                        tintColor = GlassFillElevated,
+                        borderStrength = 1.2f,
+                    ) {
+                        Text(
+                            text = data.visuals.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+                        )
+                    }
+                }
             }
         }
 

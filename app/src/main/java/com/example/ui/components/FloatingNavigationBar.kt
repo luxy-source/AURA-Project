@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
@@ -43,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -51,8 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.NavTab
 import com.example.ui.theme.AuraTheme
+import com.example.ui.theme.GlassShadow
+import com.example.ui.theme.LyvoraShapes
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 
 private data class NavTabMeta(
     val tab: NavTab,
@@ -67,50 +74,71 @@ private val navItems = listOf(
     NavTabMeta(NavTab.SETTINGS, Icons.Rounded.Settings, Icons.Outlined.Settings),
 )
 
+/**
+ * Compact floating Black Liquid Glass bottom navigation capsule with active pill indicator,
+ * subtle top specular sheen, hairline rim border, and spring micro-interactions.
+ */
 @Composable
 fun FloatingGlassNavigationBar(
     selectedTab: NavTab,
     onSelectTab: (NavTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = AuraTheme.glass.palette.primary
+    val glass = AuraTheme.glass
+    val borderBrush = Brush.verticalGradient(
+        colors = listOf(glass.borderHighlight, glass.borderSubtle),
+    )
+    val specularBrush = Brush.verticalGradient(
+        colors = listOf(glass.topSpecular.copy(alpha = glass.topSpecular.alpha * 1.15f), Color.Transparent),
+    )
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             modifier = Modifier
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .height(62.dp)
                 .shadow(
-                    elevation = 20.dp,
-                    shape = RoundedCornerShape(22.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.85f),
-                    spotColor = Color.Black.copy(alpha = 0.65f),
+                    elevation = 24.dp,
+                    shape = LyvoraShapes.navBar,
+                    ambientColor = GlassShadow,
+                    spotColor = GlassShadow,
                 )
-                .clip(RoundedCornerShape(22.dp))
-                .background(Color(0xEB101013))
+                .clip(LyvoraShapes.navBar)
+                .background(glass.surfaceFillElevated)
+                .background(specularBrush)
                 .border(
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.10f)),
-                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(0.6.dp, borderBrush),
+                    shape = LyvoraShapes.navBar,
                 )
-                .padding(horizontal = 6.dp),
+                .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navItems.forEach { item ->
                 val isSelected = selectedTab == item.tab
                 val tint by animateColorAsState(
-                    targetValue = if (isSelected) accent else TextSecondary,
+                    targetValue = if (isSelected) TextPrimary else TextMuted,
+                    animationSpec = tween(180),
                     label = "navTint",
                 )
+                val pillBg by animateColorAsState(
+                    targetValue = if (isSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                    animationSpec = tween(220),
+                    label = "navPillBg",
+                )
                 val iconScale by animateFloatAsState(
-                    targetValue = if (isSelected) 1.05f else 0.98f,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    targetValue = if (isSelected) 1.06f else 0.96f,
+                    animationSpec = spring(
+                        dampingRatio = 0.72f,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
                     label = "navScale",
                 )
                 val interactionSource = remember { MutableInteractionSource() }
@@ -120,7 +148,15 @@ fun FloatingGlassNavigationBar(
                         .weight(1f)
                         .height(52.dp)
                         .testTag("nav_${item.tab.name.lowercase()}")
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(CircleShape)
+                        .background(pillBg)
+                        .then(
+                            if (isSelected) {
+                                Modifier.border(0.5.dp, Color.White.copy(alpha = 0.12f), CircleShape)
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null,
@@ -137,7 +173,7 @@ fun FloatingGlassNavigationBar(
                             contentDescription = item.tab.label,
                             tint = tint,
                             modifier = Modifier
-                                .size(23.dp)
+                                .size(22.dp)
                                 .scale(iconScale),
                         )
                         Spacer(Modifier.height(2.dp))
@@ -146,7 +182,7 @@ fun FloatingGlassNavigationBar(
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontSize = 10.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                letterSpacing = 0.2.sp,
+                                letterSpacing = 0.25.sp,
                             ),
                             color = tint,
                             maxLines = 1,
@@ -158,37 +194,64 @@ fun FloatingGlassNavigationBar(
     }
 }
 
+/**
+ * Adaptive floating Black Liquid Glass navigation rail for expanded tablet/foldable screens.
+ */
 @Composable
 fun GlassNavigationRail(
     selectedTab: NavTab,
     onSelectTab: (NavTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = AuraTheme.glass.palette.primary
+    val glass = AuraTheme.glass
+    val borderBrush = Brush.verticalGradient(
+        colors = listOf(glass.borderHighlight, glass.borderSubtle),
+    )
 
     Column(
         modifier = modifier
             .fillMaxHeight()
-            .width(84.dp)
+            .width(86.dp)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(vertical = 14.dp, horizontal = 10.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(Color(0xEB101013))
-            .border(0.6.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(22.dp))
-            .padding(vertical = 20.dp),
+            .clip(LyvoraShapes.navBar)
+            .background(glass.surfaceFillElevated)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(glass.topSpecular, Color.Transparent),
+                ),
+            )
+            .border(BorderStroke(0.6.dp, borderBrush), LyvoraShapes.navBar)
+            .padding(vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         navItems.forEach { item ->
             val isSelected = selectedTab == item.tab
-            val tint = if (isSelected) accent else TextTertiary
+            val tint by animateColorAsState(
+                targetValue = if (isSelected) TextPrimary else TextMuted,
+                animationSpec = tween(180),
+                label = "railTint",
+            )
+            val pillBg by animateColorAsState(
+                targetValue = if (isSelected) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                animationSpec = tween(220),
+                label = "railBg",
+            )
             Box(
                 modifier = Modifier
                     .size(56.dp)
                     .testTag("rail_${item.tab.name.lowercase()}")
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(if (isSelected) accent.copy(alpha = 0.12f) else Color.Transparent)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(pillBg)
+                    .then(
+                        if (isSelected) {
+                            Modifier.border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(18.dp))
+                        } else {
+                            Modifier
+                        },
+                    )
                     .clickable { onSelectTab(item.tab) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -202,8 +265,12 @@ fun GlassNavigationRail(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = item.tab.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        ),
                         color = tint,
+                        maxLines = 1,
                     )
                 }
             }

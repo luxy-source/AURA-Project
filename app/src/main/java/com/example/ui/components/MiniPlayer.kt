@@ -1,14 +1,22 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lyrics
@@ -30,10 +40,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -41,9 +55,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.playback.PlaybackUiState
 import com.example.ui.theme.AuraTheme
+import com.example.ui.theme.GlassShadow
+import com.example.ui.theme.LyvoraShapes
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
+/**
+ * Floating Black Liquid Glass mini-player pill hovering smoothly above the navigation bar.
+ * Displays crisp high-res artwork, live track metadata with transition, waveform indicator,
+ * synced lyrics shortcut, play/pause, next, and a hairline playback progress line.
+ */
 @Composable
 fun FloatingMiniPlayer(
     playbackState: PlaybackUiState,
@@ -59,147 +80,188 @@ fun FloatingMiniPlayer(
     } else {
         0f
     }
-    val accent = AuraTheme.glass.palette.primary
+    val glass = AuraTheme.glass
+    val accent = glass.palette.primary
+    val borderBrush = Brush.verticalGradient(
+        colors = listOf(glass.borderHighlight, glass.borderSubtle),
+    )
+    val specularBrush = Brush.verticalGradient(
+        colors = listOf(glass.topSpecular.copy(alpha = glass.topSpecular.alpha * 1.15f), Color.Transparent),
+    )
 
     AnimatedVisibility(
         visible = track != null,
-        enter = slideInVertically { it / 2 } + fadeIn(),
-        exit = slideOutVertically { it / 2 } + fadeOut(),
+        enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(220)),
+        exit = slideOutVertically(tween(220)) { it / 2 } + fadeOut(tween(180)),
         modifier = modifier,
     ) {
         if (track == null) return@AnimatedVisibility
 
+        val playInteraction = remember { MutableInteractionSource() }
+        val playPressed by playInteraction.collectIsPressedAsState()
+        val playScale by animateFloatAsState(
+            targetValue = if (playPressed) 0.88f else 1f,
+            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+            label = "miniPlayScale",
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(16.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.8f),
-                    spotColor = Color.Black.copy(alpha = 0.65f),
-                )
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xF018181C))
-                .border(
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.11f)),
-                    shape = RoundedCornerShape(16.dp),
-                )
-                .testTag("mini_player_bar")
-                .clickable(onClick = onExpand),
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TrackArtwork(
-                        track = track,
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier
-                            .size(44.dp)
-                            .border(0.5.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(9.dp)),
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 20.dp,
+                        shape = LyvoraShapes.miniPlayer,
+                        ambientColor = GlassShadow,
+                        spotColor = GlassShadow,
                     )
-
-                    Spacer(Modifier.width(12.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = TextPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    .clip(LyvoraShapes.miniPlayer)
+                    .background(glass.surfaceFillElevated)
+                    .background(specularBrush)
+                    .border(
+                        border = BorderStroke(0.6.dp, borderBrush),
+                        shape = LyvoraShapes.miniPlayer,
+                    )
+                    .testTag("mini_player_bar")
+                    .clickable(onClick = onExpand),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TrackArtwork(
+                            track = track,
+                            shape = RoundedCornerShape(14.dp),
+                            targetSize = 96.dp,
+                            showBorder = true,
+                            modifier = Modifier.size(44.dp),
                         )
-                        Spacer(Modifier.height(1.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (playbackState.isResolvingStream) {
+
+                        Spacer(Modifier.width(12.dp))
+
+                        AnimatedContent(
+                            targetState = track.id to Pair(track.title, track.artist),
+                            transitionSpec = {
+                                fadeIn(tween(200)) togetherWith fadeOut(tween(150))
+                            },
+                            label = "miniTrackMeta",
+                            modifier = Modifier.weight(1f),
+                        ) { (_, meta) ->
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "Resolving stream…",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = accent,
+                                    text = meta.first,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            } else {
-                                if (playbackState.isPlaying) {
-                                    AnimatedWaveformBars(
-                                        isPlaying = true,
-                                        color = accent,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                    )
+                                Spacer(Modifier.height(1.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (playbackState.isResolvingStream) {
+                                        Text(
+                                            text = "Resolving stream…",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = accent,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    } else {
+                                        if (playbackState.isPlaying) {
+                                            AnimatedWaveformBars(
+                                                isPlaying = true,
+                                                color = accent,
+                                                modifier = Modifier.padding(end = 6.dp),
+                                            )
+                                        }
+                                        Text(
+                                            text = meta.second,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = track.artist,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            }
+                        }
+
+                        IconButton(
+                            onClick = onOpenLyrics,
+                            modifier = Modifier.testTag("mini_lyrics_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lyrics,
+                                contentDescription = "Open synchronized lyrics",
+                                tint = if (track.hasSyncedLyrics) TextPrimary else TextSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+
+                        IconButton(
+                            onClick = onTogglePlayPause,
+                            interactionSource = playInteraction,
+                            modifier = Modifier
+                                .scale(playScale)
+                                .testTag("mini_play_pause_button"),
+                        ) {
+                            if (playbackState.isResolvingStream || playbackState.isBuffering) {
+                                CircularProgressIndicator(
+                                    color = TextPrimary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                    tint = TextPrimary,
+                                    modifier = Modifier.size(28.dp),
                                 )
                             }
                         }
-                    }
 
-                    IconButton(
-                        onClick = onOpenLyrics,
-                        modifier = Modifier.testTag("mini_lyrics_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Lyrics,
-                            contentDescription = "Open synchronized lyrics",
-                            tint = if (track.hasSyncedLyrics) accent else TextSecondary,
-                            modifier = Modifier.size(19.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onTogglePlayPause,
-                        modifier = Modifier.testTag("mini_play_pause_button"),
-                    ) {
-                        if (playbackState.isResolvingStream || playbackState.isBuffering) {
-                            CircularProgressIndicator(
-                                color = TextPrimary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        } else {
+                        IconButton(
+                            onClick = onNext,
+                            modifier = Modifier.testTag("mini_next_button"),
+                        ) {
                             Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
+                                imageVector = Icons.Rounded.SkipNext,
+                                contentDescription = "Next track",
                                 tint = TextPrimary,
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(25.dp),
                             )
                         }
                     }
 
-                    IconButton(
-                        onClick = onNext,
-                        modifier = Modifier.testTag("mini_next_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Next track",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
-                }
-
-                // Hairline progress indicator flush along bottom edge
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                        .background(Color.White.copy(alpha = 0.08f)),
-                ) {
+                    // Hairline progress indicator inset cleanly within capsule corners
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(progress)
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp)
+                            .padding(bottom = 5.dp)
                             .height(2.dp)
-                            .background(TextPrimary.copy(alpha = 0.90f)),
-                    )
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.09f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .height(2.dp)
+                                .clip(CircleShape)
+                                .background(TextPrimary.copy(alpha = 0.88f)),
+                        )
+                    }
                 }
             }
         }

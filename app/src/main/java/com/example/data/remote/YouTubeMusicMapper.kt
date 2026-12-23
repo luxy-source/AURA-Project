@@ -135,6 +135,9 @@ object YouTubeMusicMapper {
     private fun fallbackResFor(id: String): Int =
         fallbackDrawables[abs(id.hashCode()) % fallbackDrawables.size]
 
+    private fun cleanThumb(raw: String?): String? =
+        com.example.ui.components.ArtworkUrlHelper.preferHighRes(raw, targetPx = 1080)
+
     fun SongItem.toTrack(
         fallbackAlbum: String = "YouTube Music",
         fallbackAlbumId: String = "yt_alb_single",
@@ -154,7 +157,7 @@ object YouTubeMusicMapper {
             albumId = albumBrowseId,
             durationMs = duration,
             uri = AudioStreamResolver.buildUri(id),
-            artworkUri = thumbnail?.takeIf { it.isNotBlank() } ?: fallbackThumb,
+            artworkUri = cleanThumb(thumbnail) ?: cleanThumb(fallbackThumb),
             artworkRes = fallbackResFor(id),
             accentPrimary = accentA,
             accentSecondary = accentB,
@@ -176,7 +179,7 @@ object YouTubeMusicMapper {
                 id = id,
                 title = title,
                 subtitle = artists.joinToString(", ") { it.name }.ifBlank { "Album" },
-                thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
+                thumbnailUrl = cleanThumb(thumbnail),
                 year = year,
                 playlistId = playlistId,
                 accentPrimary = a,
@@ -189,7 +192,7 @@ object YouTubeMusicMapper {
                 id = id,
                 title = title,
                 subtitle = subtitle?.takeIf { it.isNotBlank() } ?: "Artist",
-                thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
+                thumbnailUrl = cleanThumb(thumbnail),
                 accentPrimary = a,
             )
         }
@@ -199,7 +202,7 @@ object YouTubeMusicMapper {
                 id = id,
                 title = title,
                 subtitle = subtitle?.takeIf { it.isNotBlank() } ?: author?.name ?: "Playlist",
-                thumbnailUrl = thumbnail?.takeIf { it.isNotBlank() },
+                thumbnailUrl = cleanThumb(thumbnail),
                 playlistId = playlistId,
                 accentPrimary = a,
                 accentSecondary = b,
@@ -231,7 +234,7 @@ object YouTubeMusicMapper {
 
     fun AlbumPage.toDetail(favoriteIds: Set<String> = emptySet()): RemoteAlbumDetail {
         val (a, b) = paletteFor(album.id)
-        val thumb = album.thumbnail?.takeIf { it.isNotBlank() }
+        val thumb = cleanThumb(album.thumbnail)
         val artistName = album.artists.joinToString(", ") { it.name }.ifBlank { "Artist" }
         return RemoteAlbumDetail(
             id = album.id,
@@ -256,17 +259,18 @@ object YouTubeMusicMapper {
 
     fun ArtistPage.toDetail(favoriteIds: Set<String> = emptySet()): RemoteArtistDetail {
         val (a, _) = paletteFor(artist.id)
+        val artistThumb = cleanThumb(artist.thumbnail)
         val topSongs = sections
             .flatMap { it.items }
             .filterIsInstance<SongItem>()
             .distinctBy { it.id }
-            .map { it.toTrack(fallbackThumb = artist.thumbnail?.takeIf { t -> t.isNotBlank() }, favoriteIds = favoriteIds) }
+            .map { it.toTrack(fallbackThumb = artistThumb, favoriteIds = favoriteIds) }
         return RemoteArtistDetail(
             id = artist.id,
             name = artist.title,
             subscriberCountText = subscriberCountText,
             description = description,
-            thumbnailUrl = artist.thumbnail?.takeIf { it.isNotBlank() },
+            thumbnailUrl = artistThumb,
             topTracks = topSongs,
             sections = sections.mapNotNull { it.toRemoteSection(favoriteIds) },
             accentPrimary = a,
@@ -275,7 +279,7 @@ object YouTubeMusicMapper {
 
     fun PlaylistPage.toDetail(favoriteIds: Set<String> = emptySet()): RemotePlaylistDetail {
         val (a, b) = paletteFor(playlist.id)
-        val thumb = playlist.thumbnail?.takeIf { it.isNotBlank() }
+        val thumb = cleanThumb(playlist.thumbnail)
         val tracks = items.items.filterIsInstance<SongItem>().map {
             it.toTrack(
                 fallbackAlbum = playlist.title,

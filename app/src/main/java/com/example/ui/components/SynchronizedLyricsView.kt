@@ -1,10 +1,8 @@
 package com.example.ui.components
 
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -18,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -55,7 +54,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -75,25 +73,30 @@ import androidx.compose.ui.unit.sp
 import com.example.data.lyrics.LrcParser
 import com.example.data.model.LyricLine
 import com.example.data.model.LyricsData
-import com.example.ui.theme.OutfitFontFamily
+import com.example.ui.theme.GlassHairline
+import com.example.ui.theme.LyvoraTextStyles
+import com.example.ui.theme.ObsidianBlack
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
-import com.example.ui.theme.VoidBlack
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+private const val AUTO_RESUME_SCROLL_DELAY_MS = 3500L
+
 /**
- * LYVORA immersive synchronized lyrics view modeled after Apple Music's typography-first design.
+ * LYVORA Black Liquid Glass synchronized lyrics view.
  *
- * Sync accuracy guarantee:
- * - Synchronizes strictly to real LRC line timestamps parsed by [LrcParser] against ExoPlayer's
- *   live playback position.
- * - Never fabricates fake word-level sweeps when only line-level timestamps exist: the active line
- *   illuminates cleanly as a complete line in bright soft white with gentle spring scale, while
- *   surrounding lines softly fade and blur for effortless reading depth.
- * - Manual scrolling immediately pauses auto-follow and surfaces a floating "Sync" pill.
- * - Tapping any timestamped line seeks directly to that line's start timestamp.
+ * Sync & visual guarantees:
+ * - Strictly synchronizes line-level LRC timestamps parsed by [LrcParser] against ExoPlayer's
+ *   live playback position. Never fabricates word-level timestamps.
+ * - Keeps all lines razor-sharp (zero Modifier.blur on text) at 60 FPS using crisp opacity,
+ *   weight, and subtle spring scale hierarchy.
+ * - Positions the active line around 36–40% from the top of the viewport dynamically.
+ * - Pauses auto-scroll on manual browsing, auto-resumes after 3.5 seconds of inactivity,
+ *   and offers a floating "Back to Current" pill for instant snap-back.
+ * - Tapping any timestamped line seeks directly to that line's start time.
  */
 @Composable
 fun SynchronizedLyricsView(
@@ -106,6 +109,7 @@ fun SynchronizedLyricsView(
     onSeekTo: (Long) -> Unit,
     onImportLrc: () -> Unit,
     onEditLyrics: () -> Unit,
+    isLoading: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -115,6 +119,7 @@ fun SynchronizedLyricsView(
 
     var userBrowsing by remember(lyricsData?.trackId) { mutableStateOf(false) }
     var lastAutoScrollAt by remember { mutableLongStateOf(0L) }
+    var lastManualInteractionAt by remember { mutableLongStateOf(0L) }
 
     val activeIndex by remember(lyricsData, positionMs) {
         derivedStateOf {
@@ -136,34 +141,27 @@ fun SynchronizedLyricsView(
         }
     }
 
-    // Yield auto-scroll immediately when the listener scrolls manually
+    // Pause auto-scroll immediately when the listener manually scrolls
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
             val now = System.currentTimeMillis()
             if (now - lastAutoScrollAt > 550L) {
                 userBrowsing = true
+                lastManualInteractionAt = now
             }
         }
     }
 
-    // Smooth auto-scroll placing the active line in the comfortable upper-center reading zone
-    val centerOffsetPx = with(density) { (-98).dp.roundToPx() }
-    LaunchedEffect(activeIndex, autoScrollEnabled, userBrowsing, lyricsData?.trackId) {
-        if (lyricsData?.isSynchronized == true &&
-            autoScrollEnabled &&
-            !userBrowsing &&
-            activeIndex >= 0
-        ) {
-            lastAutoScrollAt = System.currentTimeMillis()
-            listState.animateScrollToItem(
-                index = activeIndex,
-                scrollOffset = centerOffsetPx,
-            )
+    // Auto-resume auto-scroll ~3.5s after manual browsing stops
+    LaunchedEffect(userBrowsing, lastManualInteractionAt, listState.isScrollInProgress, autoScrollEnabled) {
+        if (userBrowsing && autoScrollEnabled && !listState.isScrollInProgress) {
+            delay(AUTO_RESUME_SCROLL_DELAY_MS)
+            userBrowsing = false
         }
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Subtle metadata row: Sync source badge + .LRC / Edit controls
+        // Minimal metadata & actions bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -172,15 +170,16 @@ fun SynchronizedLyricsView(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             val badgeText = when {
-                lyricsData == null || lyricsData.lines.isEmpty() -> "No Lyrics"
+                isLoading -> "LOADING"
+                lyricsData == null || lyricsData.lines.isEmpty() -> "NO LYRICS"
                 lyricsData.isSynchronized -> "SYNCED · ${lyricsData.sourceLabel}"
                 else -> "STATIC LYRICS"
             }
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.07f))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.11f), CircleShape)
+                    .background(Color.White.copy(alpha = 0.065f))
+                    .border(0.6.dp, GlassHairline, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -188,13 +187,14 @@ fun SynchronizedLyricsView(
                     imageVector = if (lyricsData?.isSynchronized == true) Icons.Rounded.GraphicEq else Icons.Rounded.Lyrics,
                     contentDescription = null,
                     tint = if (lyricsData?.isSynchronized == true) TextPrimary else TextSecondary,
-                    modifier = Modifier.size(13.dp),
+                    modifier = Modifier.size(12.dp),
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = badgeText.uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = LyvoraTextStyles.eyebrow.copy(letterSpacing = 1.1.sp),
                     color = if (lyricsData?.isSynchronized == true) TextPrimary else TextSecondary,
+                    maxLines = 1,
                 )
             }
 
@@ -202,8 +202,8 @@ fun SynchronizedLyricsView(
                 Surface(
                     onClick = onImportLrc,
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.07f),
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f)),
+                    color = Color.White.copy(alpha = 0.065f),
+                    border = BorderStroke(0.6.dp, GlassHairline),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("lyrics_import_button"),
@@ -230,8 +230,8 @@ fun SynchronizedLyricsView(
                 Surface(
                     onClick = onEditLyrics,
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.07f),
-                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.12f)),
+                    color = Color.White.copy(alpha = 0.065f),
+                    border = BorderStroke(0.6.dp, GlassHairline),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("lyrics_edit_button"),
@@ -257,118 +257,163 @@ fun SynchronizedLyricsView(
             }
         }
 
-        // Main lyrics viewport with smooth top/bottom feathered fade
-        Box(
+        // Viewport-aware lyrics canvas with smooth top/bottom vertical fade masks
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            if (lyricsData == null || lyricsData.lines.isEmpty()) {
-                GlassEmptyState(
-                    icon = Icons.Rounded.Lyrics,
-                    title = "No lyrics attached",
-                    subtitle = "Import a timestamped .lrc file or paste plain lyrics to follow along during playback.",
-                    actionLabel = "Add Lyrics",
-                    onAction = onEditLyrics,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = 24.dp,
-                        end = 24.dp,
-                        top = 124.dp,
-                        bottom = 180.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (lyricsData.isSynchronized) 24.dp else 16.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("synchronized_lyrics_list")
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0f to Color.Transparent,
-                                    0.12f to Color.Black,
-                                    0.86f to Color.Black,
-                                    1f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
-                        },
+            val viewportHeight = maxHeight
+            // Anchor active line ~38% down from viewport top dynamically across form factors
+            val anchorOffsetPx = remember(viewportHeight, density) {
+                with(density) { (viewportHeight * 0.36f).roundToPx() }
+            }
+            val topPadding = remember(viewportHeight) {
+                (viewportHeight * 0.30f).coerceIn(64.dp, 160.dp)
+            }
+            val bottomPadding = remember(viewportHeight) {
+                (viewportHeight * 0.45f).coerceIn(120.dp, 240.dp)
+            }
+
+            LaunchedEffect(activeIndex, autoScrollEnabled, userBrowsing, lyricsData?.trackId, anchorOffsetPx) {
+                if (lyricsData?.isSynchronized == true &&
+                    autoScrollEnabled &&
+                    !userBrowsing &&
+                    activeIndex >= 0
                 ) {
-                    itemsIndexed(
-                        items = lyricsData.lines,
-                        key = { idx, line -> "${lyricsData.trackId}_${idx}_${line.timestampMs ?: -1}" },
-                    ) { index, line ->
-                        if (lyricsData.isSynchronized) {
-                            SyncedLyricLineRow(
-                                line = line,
-                                distance = if (activeIndex >= 0) abs(index - activeIndex) else index.coerceAtMost(4),
-                                isActive = index == activeIndex,
-                                isPast = activeIndex >= 0 && index < activeIndex,
-                                activeLineProgress = if (index == activeIndex) activeLineProgress else 0f,
-                                accentColor = accentPrimary,
-                                onTap = {
-                                    line.timestampMs?.let { ts ->
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        userBrowsing = false
-                                        lastAutoScrollAt = System.currentTimeMillis()
-                                        onSeekTo(ts)
-                                    }
-                                },
-                            )
-                        } else {
-                            StaticLyricLineRow(line = line)
-                        }
-                    }
+                    lastAutoScrollAt = System.currentTimeMillis()
+                    listState.animateScrollToItem(
+                        index = activeIndex,
+                        scrollOffset = -anchorOffsetPx,
+                    )
+                }
+            }
+
+            when {
+                isLoading -> {
+                    SkeletonLyricsLines(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 24.dp, vertical = 28.dp),
+                    )
                 }
 
-                // Floating "Sync" pill when manually browsing away from active line
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = lyricsData.isSynchronized && userBrowsing && activeIndex >= 0,
-                    enter = fadeIn() + slideInVertically { it / 2 },
-                    exit = fadeOut() + slideOutVertically { it / 2 },
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 14.dp),
-                ) {
-                    Surface(
-                        onClick = {
-                            userBrowsing = false
-                            lastAutoScrollAt = System.currentTimeMillis()
-                            scope.launch {
-                                listState.animateScrollToItem(
-                                    index = activeIndex.coerceAtLeast(0),
-                                    scrollOffset = centerOffsetPx,
+                lyricsData == null || lyricsData.lines.isEmpty() -> {
+                    GlassEmptyState(
+                        icon = Icons.Rounded.Lyrics,
+                        title = "No lyrics attached",
+                        subtitle = "Import a timestamped .lrc file or paste plain lyrics to follow along during playback.",
+                        actionLabel = "Add Lyrics",
+                        onAction = onEditLyrics,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                }
+
+                else -> {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(
+                            start = 24.dp,
+                            end = 24.dp,
+                            top = if (lyricsData.isSynchronized) topPadding else 20.dp,
+                            bottom = if (lyricsData.isSynchronized) bottomPadding else 64.dp,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (lyricsData.isSynchronized) 22.dp else 14.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("synchronized_lyrics_list")
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.11f to Color.Black,
+                                        0.86f to Color.Black,
+                                        1f to Color.Transparent,
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            },
+                    ) {
+                        itemsIndexed(
+                            items = lyricsData.lines,
+                            key = { idx, line -> "${lyricsData.trackId}_${idx}_${line.timestampMs ?: -1}" },
+                            contentType = { _, line ->
+                                when {
+                                    !lyricsData.isSynchronized -> "static_line"
+                                    line.isInstrumental -> "instrumental_line"
+                                    else -> "synced_line"
+                                }
+                            },
+                        ) { index, line ->
+                            if (lyricsData.isSynchronized) {
+                                SyncedLyricLineRow(
+                                    line = line,
+                                    distance = if (activeIndex >= 0) abs(index - activeIndex) else index.coerceAtMost(4),
+                                    isActive = index == activeIndex,
+                                    isPast = activeIndex >= 0 && index < activeIndex,
+                                    activeLineProgress = if (index == activeIndex) activeLineProgress else 0f,
+                                    accentColor = accentPrimary,
+                                    onTap = {
+                                        line.timestampMs?.let { ts ->
+                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            userBrowsing = false
+                                            lastAutoScrollAt = System.currentTimeMillis()
+                                            onSeekTo(ts)
+                                        }
+                                    },
+                                )
+                            } else {
+                                StaticLyricLineRow(line = line)
+                            }
+                        }
+                    }
+
+                    // Floating "Back to Current" glass pill while manually browsing
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = lyricsData.isSynchronized && userBrowsing && activeIndex >= 0,
+                        enter = fadeIn(tween(180)) + slideInVertically { it / 2 },
+                        exit = fadeOut(tween(160)) + slideOutVertically { it / 2 },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 16.dp),
+                    ) {
+                        Surface(
+                            onClick = {
+                                userBrowsing = false
+                                lastAutoScrollAt = System.currentTimeMillis()
+                                scope.launch {
+                                    listState.animateScrollToItem(
+                                        index = activeIndex.coerceAtLeast(0),
+                                        scrollOffset = -anchorOffsetPx,
+                                    )
+                                }
+                            },
+                            shape = CircleShape,
+                            color = TextPrimary,
+                            shadowElevation = 14.dp,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("lyrics_sync_button"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.MyLocation,
+                                    contentDescription = "Back to current lyric line",
+                                    tint = ObsidianBlack,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Back to Current",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = ObsidianBlack,
                                 )
                             }
-                        },
-                        shape = CircleShape,
-                        color = TextPrimary,
-                        shadowElevation = 12.dp,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("lyrics_sync_button"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.MyLocation,
-                                contentDescription = "Sync lyrics to playback",
-                                tint = VoidBlack,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "Sync",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = VoidBlack,
-                            )
                         }
                     }
                 }
@@ -389,60 +434,44 @@ private fun SyncedLyricLineRow(
 ) {
     val targetAlpha = when {
         isActive -> 1f
-        isPast -> (0.34f - distance * 0.06f).coerceAtLeast(0.16f)
-        distance == 1 -> 0.50f
-        distance == 2 -> 0.32f
-        else -> 0.20f
+        isPast -> (0.34f - distance * 0.06f).coerceAtLeast(0.18f)
+        distance == 1 -> 0.56f
+        distance == 2 -> 0.36f
+        else -> 0.22f
     }
 
     val animatedAlpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = tween(durationMillis = 340),
+        animationSpec = tween(durationMillis = 300),
         label = "lyricAlpha",
     )
     val animatedScale by animateFloatAsState(
-        targetValue = if (isActive) 1.03f else 0.96f,
+        targetValue = if (isActive) 1.02f else 0.96f,
         animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = 0.85f),
         label = "lyricScale",
     )
-    val animatedBlur by animateDpAsState(
-        targetValue = when {
-            isActive -> 0.dp
-            distance == 1 -> 0.5.dp
-            distance == 2 -> 1.1.dp
-            else -> 1.8.dp
-        },
-        animationSpec = tween(durationMillis = 360),
-        label = "lyricBlur",
-    )
     val textColor by animateColorAsState(
-        targetValue = if (isActive) TextPrimary else if (isPast) TextSecondary else Color.White.copy(alpha = 0.90f),
-        animationSpec = tween(durationMillis = 300),
+        targetValue = when {
+            isActive -> TextPrimary
+            isPast -> TextSecondary
+            else -> Color.White.copy(alpha = 0.92f)
+        },
+        animationSpec = tween(durationMillis = 260),
         label = "lyricColor",
     )
-
-    val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && animatedBlur > 0.dp) {
-        Modifier.blur(animatedBlur)
-    } else {
-        Modifier
-    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onTap)
+            .clickable(enabled = line.timestampMs != null, onClick = onTap)
             .padding(horizontal = 4.dp, vertical = if (line.isInstrumental) 4.dp else 6.dp),
     ) {
         Text(
             text = line.text,
-            style = MaterialTheme.typography.headlineLarge.copy(
-                fontFamily = OutfitFontFamily,
-                fontSize = if (line.isInstrumental) 20.sp else if (isActive) 27.sp else 23.sp,
-                lineHeight = if (isActive) 34.sp else 30.sp,
-                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = if (isActive) (-0.5).sp else (-0.25).sp,
+            style = if (isActive) LyvoraTextStyles.activeLyric else LyvoraTextStyles.inactiveLyric.copy(
+                fontSize = if (line.isInstrumental) 19.sp else 22.sp,
             ),
             color = textColor,
             textAlign = if (line.isInstrumental) TextAlign.Center else TextAlign.Start,
@@ -453,19 +482,22 @@ private fun SyncedLyricLineRow(
                     scaleY = animatedScale
                     transformOrigin = TransformOrigin(0f, 0.5f)
                     alpha = animatedAlpha
-                }
-                .then(blurMod),
+                },
         )
 
-        // Subtle line-window indicator (strictly line-level LRC progress, NOT fake word-level sync)
-        AnimatedVisibility(visible = isActive && line.timestampMs != null) {
+        // Subtle line-window progress bar (strictly line-level LRC progress, NOT fake word-level sync)
+        AnimatedVisibility(
+            visible = isActive && line.timestampMs != null,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180)),
+        ) {
             Row(
                 modifier = Modifier.padding(top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     modifier = Modifier
-                        .width(36.dp)
+                        .width(40.dp)
                         .height(2.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.16f)),
@@ -481,8 +513,8 @@ private fun SyncedLyricLineRow(
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = formatDuration(line.timestampMs ?: 0L),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
+                    style = LyvoraTextStyles.tabularTimestamp,
+                    color = TextMuted,
                 )
             }
         }
@@ -497,13 +529,7 @@ private fun StaticLyricLineRow(line: LyricLine) {
     }
     Text(
         text = line.text,
-        style = MaterialTheme.typography.headlineMedium.copy(
-            fontFamily = OutfitFontFamily,
-            fontSize = 21.sp,
-            lineHeight = 30.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = (-0.2).sp,
-        ),
+        style = LyvoraTextStyles.staticLyric,
         color = TextPrimary.copy(alpha = 0.86f),
         modifier = Modifier
             .fillMaxWidth()

@@ -24,8 +24,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import com.example.ui.components.buildLyvoraImageLoader
 
-class AuraApplication : Application() {
+class AuraApplication : Application(), ImageLoaderFactory {
+
+    override fun newImageLoader(): ImageLoader {
+        return if (isPoTokenProcess()) {
+            ImageLoader.Builder(this).build()
+        } else {
+            buildLyvoraImageLoader(this)
+        }
+    }
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 

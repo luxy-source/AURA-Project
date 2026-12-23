@@ -2,35 +2,50 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// LYVORA Dark Mode Premium Palette — Deep OLED black & refined charcoal surfaces
-val VoidBlack = Color(0xFF000000)
-val DeepObsidian = Color(0xFF09090B)
-val DeepCharcoal = Color(0xFF111114)
-val ElevatedCharcoal = Color(0xFF19191E)
-val SlateCharcoal = Color(0xFF23232A)
+// LYVORA Black Liquid Glass Color System
+val ObsidianBlack = Color(0xFF050505)      // Primary deep background
+val GraphiteDeep = Color(0xFF090909)       // Secondary background / layered scrim
+val CarbonSurface = Color(0xFF101010)      // Base dark surface
+val GlassElevatedSurface = Color(0xFF161618)
+val GlassInteractiveSurface = Color(0xFF1F1F23)
 
-// Restrained Accent Tokens (keeps existing names for seamless compatibility)
-val ElectricPurple = Color(0xFFFA2D48)   // Signature LYVORA Rose Crimson
-val SoftViolet = Color(0xFFFF4F67)
-val SoftBlue = Color(0xFF5E9BFF)         // Muted Slate Sapphire
-val SubtleCyan = Color(0xFFF5F5F7)       // Soft Platinum / Primary Action Accent
-val EmeraldAurora = Color(0xFF34C759)    // Clean iOS-style status emerald
-val VelvetRose = Color(0xFFFA2D48)       // Favorite / Rose Crimson accent
-val WarmAmber = Color(0xFFE5A95C)        // Soft analog amber
+// Preserved semantic aliases for seamless compatibility across screens
+val VoidBlack = ObsidianBlack
+val DeepObsidian = GraphiteDeep
+val DeepCharcoal = CarbonSurface
+val ElevatedCharcoal = GlassElevatedSurface
+val SlateCharcoal = GlassInteractiveSurface
 
-// Restrained Translucent Glass Tokens
-val GlassWhiteHigh = Color(0x1FFFFFFF)    // ~12% crisp hairline border
-val GlassWhiteMedium = Color(0x12FFFFFF)  // ~7% charcoal glass fill
-val GlassWhiteLow = Color(0x0AFFFFFF)     // ~4% subtle surface
-val GlassWhiteHairline = Color(0x14FFFFFF)
-val GlassShadow = Color(0xAA000000)
+// Restrained Typography Hierarchy
+val TextPrimary = Color(0xFFFFFFFF)        // 100% crisp white
+val TextSecondary = Color(0x99FFFFFF)      // 60% translucent white
+val TextMuted = Color(0x59FFFFFF)          // 35% translucent white
+val TextTertiary = TextMuted
 
-// Refined Neutral Typography Tokens
-val TextPrimary = Color(0xFFF5F5F7)
-val TextSecondary = Color(0xFF9C9CA6)
-val TextTertiary = Color(0xFF686872)
+// Translucent Liquid Glass Materials
+val GlassFillBase = Color(0xC2111113)      // ~76% smoked obsidian
+val GlassFillSubtle = Color(0x8C0C0C0E)    // ~55% subtle surface
+val GlassFillElevated = Color(0xDC18181B)  // ~86% floating glass surface
+val GlassFillSheet = Color(0xEB101012)     // ~92% modal sheet glass
+val GlassFillDialog = Color(0xF2121215)    // ~95% dialog glass
 
-// Preset Palettes for User Theme Selection
+val GlassSpecularTop = Color(0x1EFFFFFF)   // Top inner specular highlight
+val GlassBorderTop = Color(0x2BFFFFFF)     // ~17% upper rim reflection
+val GlassBorderBottom = Color(0x0DFFFFFF)  // ~5% lower rim falloff
+val GlassHairline = Color(0x14FFFFFF)      // ~8% universal separator
+val GlassShadow = Color(0xB8000000)
+
+// Minimal Functional Status Tokens (no loud neon or rainbow clutter)
+val ElectricPurple = Color(0xFFE5E5EA)     // Compatibility alias -> Liquid Silver
+val SoftViolet = Color(0xFFD4D4D8)
+val SoftBlue = Color(0xFF7DA2E8)
+val SubtleCyan = Color(0xFFF5F5F7)
+val EmeraldAurora = Color(0xFF34C759)
+val VelvetRose = Color(0xFFE8485C)         // Restrained rose crimson for Favorites / errors
+val WarmAmber = Color(0xFFD9A760)
+val ErrorCrimson = Color(0xFFFF5A5F)
+
+// Accent Palettes (all deeply restrained against #050505 Black Liquid Glass)
 data class AccentPalette(
     val primary: Color,
     val secondary: Color,
@@ -39,38 +54,41 @@ data class AccentPalette(
     val glowSecondary: Color,
 )
 
-// Signature LYVORA: Midnight Rose (Apple Music-inspired crimson & deep charcoal)
+// Default: Liquid Silver (pure monochrome iOS Liquid Glass aesthetic)
+val LiquidSilverPalette = AccentPalette(
+    primary = Color(0xFFF5F5F7),
+    secondary = Color(0xFFB8B8C0),
+    tertiary = Color(0xFFFFFFFF),
+    glowPrimary = Color(0xFF26262B),
+    glowSecondary = Color(0xFF141417),
+)
+
+// Preset 1: Midnight Rose (subtle crimson tint on deep obsidian)
 val LiquidVioletPalette = AccentPalette(
-    primary = Color(0xFFFA2D48),
-    secondary = Color(0xFFD94A5E),
-    tertiary = Color(0xFFFA2D48),
-    glowPrimary = Color(0xFF421018),
-    glowSecondary = Color(0xFF1A141C),
+    primary = Color(0xFFE8485C),
+    secondary = Color(0xFFB85260),
+    tertiary = Color(0xFFF2F2F7),
+    glowPrimary = Color(0xFF2E1217),
+    glowSecondary = Color(0xFF141216),
 )
 
-// Slate Blue: Cool restrained sapphire on matte obsidian
+// Preset 2: Slate Blue (muted sapphire glint)
 val OceanCyanPalette = AccentPalette(
-    primary = Color(0xFF5E9BFF),
-    secondary = Color(0xFF8AB4F8),
-    tertiary = Color(0xFF7CB2FF),
-    glowPrimary = Color(0xFF122645),
-    glowSecondary = Color(0xFF101929),
+    primary = Color(0xFF7DA2E8),
+    secondary = Color(0xFF9AB6EC),
+    tertiary = Color(0xFFF2F2F7),
+    glowPrimary = Color(0xFF142034),
+    glowSecondary = Color(0xFF101319),
 )
 
-// Silver Mist: Minimalist monochrome luxury
-val AuroraGlowPalette = AccentPalette(
-    primary = Color(0xFFE5E5EA),
-    secondary = Color(0xFFAEAEB2),
-    tertiary = Color(0xFFF5F5F7),
-    glowPrimary = Color(0xFF28282E),
-    glowSecondary = Color(0xFF161619),
-)
+// Preset 3: Silver Mist (monochrome liquid glass platinum)
+val AuroraGlowPalette = LiquidSilverPalette
 
-// Warm Amber: Analog studio gold & smoked charcoal
+// Preset 4: Warm Amber (soft studio brass)
 val VelvetRosePalette = AccentPalette(
-    primary = Color(0xFFE5A95C),
-    secondary = Color(0xFFC98B45),
-    tertiary = Color(0xFFF0BE7A),
-    glowPrimary = Color(0xFF3A2914),
-    glowSecondary = Color(0xFF1A1612),
+    primary = Color(0xFFD9A760),
+    secondary = Color(0xFFB88D4F),
+    tertiary = Color(0xFFF2F2F7),
+    glowPrimary = Color(0xFF2C2214),
+    glowSecondary = Color(0xFF14120F),
 )

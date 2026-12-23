@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,12 +17,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,10 +44,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -60,11 +68,16 @@ import com.example.data.remote.UiResource
 import com.example.ui.components.GlassEmptyState
 import com.example.ui.components.LiquidGlassCard
 import com.example.ui.components.LiquidGlassPill
+import com.example.ui.components.LyvoraTrackRow
+import com.example.ui.components.SectionHeader
+import com.example.ui.components.SkeletonTrackRow
 import com.example.ui.theme.AuraTheme
-import com.example.ui.theme.ElevatedCharcoal
+import com.example.ui.theme.GlassHairline
+import com.example.ui.theme.LyvoraShapes
+import com.example.ui.theme.LyvoraSpacing
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,9 +107,21 @@ fun SearchScreen(
     val focusManager = LocalFocusManager.current
     val accent = AuraTheme.glass.palette.primary
     val cleanQuery = query.trim()
+    var isFocused by remember { mutableStateOf(false) }
+
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) Color.White.copy(alpha = 0.34f) else GlassHairline,
+        animationSpec = tween(200),
+        label = "searchBorder",
+    )
+    val fieldBg by animateColorAsState(
+        targetValue = if (isFocused) Color(0xE61A1A1E) else Color(0xCC121215),
+        animationSpec = tween(200),
+        label = "searchBg",
+    )
 
     val suggestions = remember {
-        listOf("Ambient", "Daft Punk", "Lo-fi Beats", "Coldplay", "Weeknd", "Hans Zimmer", "Synthwave")
+        listOf("Ambient", "Daft Punk", "Lo-fi", "Coldplay", "Weeknd", "Hans Zimmer", "Synthwave")
     }
 
     val matchedLocalTracks = remember(cleanQuery, localTracks) {
@@ -114,43 +139,44 @@ fun SearchScreen(
     LazyColumn(
         contentPadding = PaddingValues(
             top = 14.dp,
-            bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
+            bottom = bottomContentPadding.calculateBottomPadding() + 28.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp),
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
+            .imePadding()
             .testTag("search_screen"),
     ) {
-        item {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text("Search", style = MaterialTheme.typography.displayMedium, color = TextPrimary)
+        item(key = "search_header", contentType = "header") {
+            Column(modifier = Modifier.padding(horizontal = LyvoraSpacing.screenHorizontal)) {
+                Text("Search", style = MaterialTheme.typography.displayLarge, color = TextPrimary)
                 Spacer(Modifier.height(14.dp))
 
-                // Sleek Charcoal Search Bar
+                // Floating Liquid Glass Search Bar with animated focus rim
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(ElevatedCharcoal)
-                        .border(0.6.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(14.dp))
-                        .padding(start = 14.dp, end = 4.dp),
+                        .height(52.dp)
+                        .clip(LyvoraShapes.searchField)
+                        .background(fieldBg)
+                        .border(0.8.dp, borderColor, LyvoraShapes.searchField)
+                        .padding(start = 16.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = TextSecondary,
+                        tint = if (isFocused) TextPrimary else TextSecondary,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                "Artists, Songs, Lyrics, and More",
+                                "Artists, songs, albums, playlists",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = TextTertiary,
+                                color = TextMuted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -168,12 +194,18 @@ fun SearchScreen(
                             }),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .onFocusChanged { isFocused = it.isFocused }
                                 .testTag("search_input"),
                         )
                     }
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = TextSecondary)
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Clear search",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
                         }
                     }
                 }
@@ -181,12 +213,12 @@ fun SearchScreen(
         }
 
         // Category Filter Pills
-        item {
+        item(key = "search_tabs", contentType = "pills") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = LyvoraSpacing.screenHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RemoteSearchTab.entries.forEach { tab ->
@@ -201,9 +233,8 @@ fun SearchScreen(
         }
 
         if (cleanQuery.isEmpty()) {
-            // Quick Suggestions
-            item {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            item(key = "search_suggestions", contentType = "chips") {
+                Column(modifier = Modifier.padding(horizontal = LyvoraSpacing.screenHorizontal)) {
                     Text("Suggested", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                     Spacer(Modifier.height(10.dp))
                     FlowRow(
@@ -224,16 +255,20 @@ fun SearchScreen(
             }
 
             if (searchHistory.isNotEmpty()) {
-                item {
+                item(key = "search_hist_hdr", contentType = "header") {
                     SectionHeader(title = "Recent Searches", actionLabel = "Clear", onAction = onClearHistory)
                 }
-                items(searchHistory, key = { "hist_$it" }) { item ->
+                items(
+                    items = searchHistory,
+                    key = { "hist_$it" },
+                    contentType = { "history" },
+                ) { item ->
                     LiquidGlassCard(
                         onClick = { onSubmitQuery(item) },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp),
+                            .padding(horizontal = LyvoraSpacing.screenHorizontal),
                     ) {
                         Row(
                             modifier = Modifier
@@ -243,54 +278,65 @@ fun SearchScreen(
                         ) {
                             Icon(Icons.Rounded.History, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(12.dp))
-                            Text(item, style = MaterialTheme.typography.bodyLarge, color = TextPrimary, modifier = Modifier.weight(1f))
+                            Text(
+                                item,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                             IconButton(onClick = { onDeleteHistory(item) }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Remove history item", tint = TextTertiary, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove history item", tint = TextMuted, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
                 }
             }
 
-            // Restrained Editorial Mood Cards
-            item {
-                SectionHeader(title = "Browse Categories")
-                Spacer(Modifier.height(12.dp))
-                val vibes = listOf(
-                    "Focus Instrumental" to Pair(Color(0xFF23252E), Color(0xFF14151A)),
-                    "Late Night Chill" to Pair(Color(0xFF2A191F), Color(0xFF141115)),
-                    "Indie Electronic" to Pair(Color(0xFF1B2430), Color(0xFF11151B)),
-                    "Deep Ambient" to Pair(Color(0xFF1C2624), Color(0xFF101514)),
-                )
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    vibes.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { (label, colors) ->
-                                Surface(
-                                    onClick = { onSubmitQuery(label) },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = Color.Transparent,
-                                    border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.10f)),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(82.dp),
-                                ) {
-                                    Box(
+            // Minimal Smoked-Glass Mood Browse Cards
+            item(key = "search_moods", contentType = "moods") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SectionHeader(title = "Browse")
+                    val vibes = listOf(
+                        "Focus Instrumental" to Pair(Color(0xFF1D1D21), Color(0xFF0E0E10)),
+                        "Late Night Chill" to Pair(Color(0xFF21181B), Color(0xFF0F0D0E)),
+                        "Indie Electronic" to Pair(Color(0xFF181D24), Color(0xFF0D0F12)),
+                        "Deep Ambient" to Pair(Color(0xFF18201E), Color(0xFF0C0F0E)),
+                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = LyvoraSpacing.screenHorizontal),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        vibes.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { (label, colors) ->
+                                    Surface(
+                                        onClick = {
+                                            onSubmitQuery(label)
+                                            focusManager.clearFocus()
+                                        },
+                                        shape = LyvoraShapes.card,
+                                        color = Color.Transparent,
+                                        border = BorderStroke(0.6.dp, GlassHairline),
                                         modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(Brush.linearGradient(listOf(colors.first, colors.second)))
-                                            .padding(14.dp),
-                                        contentAlignment = Alignment.BottomStart,
+                                            .weight(1f)
+                                            .height(84.dp),
                                     ) {
-                                        Text(
-                                            label,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = TextPrimary,
-                                            maxLines = 2,
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(Brush.linearGradient(listOf(colors.first, colors.second)))
+                                                .padding(14.dp),
+                                            contentAlignment = Alignment.BottomStart,
+                                        ) {
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = TextPrimary,
+                                                maxLines = 2,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -299,13 +345,14 @@ fun SearchScreen(
                 }
             }
         } else {
-            // Remote Results
             when (remoteSearchState) {
                 UiResource.Idle -> Unit
-                UiResource.Loading -> item {
-                    RemoteLoadingView("Searching…")
+                UiResource.Loading -> {
+                    items(6, key = { "sr_skel_$it" }, contentType = { "skeleton" }) {
+                        SkeletonTrackRow(modifier = Modifier.padding(horizontal = LyvoraSpacing.screenHorizontal))
+                    }
                 }
-                is UiResource.Error -> item {
+                is UiResource.Error -> item(key = "sr_err", contentType = "error") {
                     GlassEmptyState(
                         icon = Icons.Rounded.CloudOff,
                         title = "Search failed",
@@ -317,7 +364,7 @@ fun SearchScreen(
                 is UiResource.Success -> {
                     val items = remoteSearchState.data
                     if (items.isEmpty()) {
-                        item {
+                        item(key = "sr_empty", contentType = "empty") {
                             GlassEmptyState(
                                 icon = Icons.Rounded.SearchOff,
                                 title = "No ${selectedSearchTab.label.lowercase()} found",
@@ -326,12 +373,16 @@ fun SearchScreen(
                         }
                     } else {
                         val songsList = items.filterIsInstance<RemoteCatalogItem.Song>().map { it.track }
-                        item {
+                        item(key = "sr_count", contentType = "header") {
                             SectionHeader(title = "${selectedSearchTab.label} (${items.size})")
                         }
-                        items(items, key = { "yt_sr_${selectedSearchTab.name}_${it.id}" }) { item ->
+                        itemsIndexed(
+                            items = items,
+                            key = { idx, it -> "yt_sr_${selectedSearchTab.name}_${idx}_${it.id}" },
+                            contentType = { _, it -> it::class.simpleName ?: "result" },
+                        ) { idx, item ->
                             when (item) {
-                                is RemoteCatalogItem.Song -> TrackRowItem(
+                                is RemoteCatalogItem.Song -> LyvoraTrackRow(
                                     track = item.track,
                                     isActive = item.track.id == currentTrackId,
                                     isPlaying = isPlaying && item.track.id == currentTrackId,
@@ -341,7 +392,7 @@ fun SearchScreen(
                                     },
                                     onToggleFavorite = { onToggleFavorite(item.track) },
                                     onAddToPlaylist = { onAddToPlaylist(item.track) },
-                                    modifier = Modifier.padding(horizontal = 20.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp),
                                 )
                                 is RemoteCatalogItem.AlbumSummary -> RemoteEntityRow(
                                     title = item.title,
@@ -371,16 +422,22 @@ fun SearchScreen(
             }
 
             if (matchedLocalTracks.isNotEmpty()) {
-                item { SectionHeader(title = "In Your Library (${matchedLocalTracks.size})") }
-                items(matchedLocalTracks, key = { "loc_sr_${it.id}" }) { track ->
-                    TrackRowItem(
+                item(key = "loc_sr_hdr", contentType = "header") {
+                    SectionHeader(title = "In Your Library (${matchedLocalTracks.size})")
+                }
+                items(
+                    items = matchedLocalTracks,
+                    key = { "loc_sr_${it.id}" },
+                    contentType = { "local_track" },
+                ) { track ->
+                    LyvoraTrackRow(
                         track = track,
                         isActive = track.id == currentTrackId,
                         isPlaying = isPlaying && track.id == currentTrackId,
                         onClick = { onPlayLocalTrack(track, matchedLocalTracks) },
                         onToggleFavorite = { onToggleFavorite(track) },
                         onAddToPlaylist = { onAddToPlaylist(track) },
-                        modifier = Modifier.padding(horizontal = 20.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp),
                     )
                 }
             }
@@ -398,21 +455,22 @@ private fun RemoteEntityRow(
 ) {
     LiquidGlassCard(
         onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
+        shape = LyvoraShapes.card,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = LyvoraSpacing.screenHorizontal),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RemoteArtworkImage(
                 url = thumbnailUrl,
                 contentDescription = title,
-                shape = if (isCircle) CircleShape else RoundedCornerShape(10.dp),
+                shape = if (isCircle) CircleShape else LyvoraShapes.artworkSmall,
+                targetSize = 96.dp,
                 modifier = Modifier.size(50.dp),
             )
             Spacer(Modifier.width(12.dp))
@@ -420,7 +478,7 @@ private fun RemoteEntityRow(
                 Text(title, style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Icon(Icons.Rounded.ChevronRight, contentDescription = "Open", tint = TextTertiary)
+            Icon(Icons.Rounded.ChevronRight, contentDescription = "Open", tint = TextMuted)
         }
     }
 }
